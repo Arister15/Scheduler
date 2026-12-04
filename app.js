@@ -2414,32 +2414,36 @@
         list.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.name.localeCompare(b.name, 'el'));
         appData.employees = list;
         refreshActiveUIFromCloud();
-      });
+      }, () => {});
 
       db.collection('longTermRequests').onSnapshot((snap) => {
         const list = [];
         snap.forEach((doc) => list.push(doc.data()));
         appData.longTermRequests = list;
         refreshActiveUIFromCloud();
-      });
+      }, () => {});
 
-      db.collection('appState').onSnapshot((snap) => {
-        snap.forEach((doc) => {
-          const d = doc.data();
-          if (doc.id === 'settings' && d) {
-            appData.settings = {
-              openTime: d.openTime || DEFAULT_SETTINGS.openTime,
-              closeTime: d.closeTime || DEFAULT_SETTINGS.closeTime
-            };
-            if (d.eventsWeekStart) appData.eventsWeekStart = d.eventsWeekStart;
-          } else if (doc.id === 'schedule' && d && d.data) {
-            appData.schedule = d.data;
-          } else if (doc.id === 'events' && d && d.data) {
-            appData.events = d.data;
-          }
-        });
-        refreshActiveUIFromCloud();
-      });
+      db.collection('appState').doc('settings').onSnapshot((doc) => {
+        if (!doc.exists) return;
+        const d = doc.data();
+        if (d) {
+          appData.settings = {
+            openTime: d.openTime || DEFAULT_SETTINGS.openTime,
+            closeTime: d.closeTime || DEFAULT_SETTINGS.closeTime
+          };
+          if (d.eventsWeekStart) appData.eventsWeekStart = d.eventsWeekStart;
+          refreshActiveUIFromCloud();
+        }
+      }, () => {});
+
+      db.collection('appState').doc('events').onSnapshot((doc) => {
+        if (!doc.exists) return;
+        const d = doc.data();
+        if (d && d.data) {
+          appData.events = d.data;
+          refreshActiveUIFromCloud();
+        }
+      }, () => {});
     } catch (e) {}
   }
 
