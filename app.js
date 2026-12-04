@@ -1368,6 +1368,23 @@
     renderMgrSettings();
   });
 
+  document.getElementById('restore-default-staff-btn').addEventListener('click', () => {
+    const defaultEmps = createSeedData().employees;
+    appData.employees = defaultEmps;
+    saveData(appData);
+    if (db && firebaseReady) {
+      const batch = db.batch();
+      defaultEmps.forEach((emp, idx) => {
+        batch.set(db.collection('employees').doc(emp.id), { ...emp, order: idx });
+      });
+      batch.commit().catch(() => {});
+    }
+    renderLoginEmployeeOptions();
+    renderMgrSettings();
+    updateRoleFilterCounts();
+    showToast('Το αρχικό προσωπικό (12 άτομα) επανήλθε!');
+  });
+
   function renderMgrLongTermList(upcoming) {
     mgrLongtermList.innerHTML = '';
     if (upcoming.length === 0) {
