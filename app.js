@@ -688,7 +688,12 @@
 
     rolesToShow.forEach((role) => {
       const emps = appData.employees.filter((e) => e.role === role.id);
-      html += `<tr class="group-row"><td colspan="${DAYS.length + 2}">${role.label}</td></tr>`;
+      html += `
+        <tr class="group-row">
+          <td class="group-sticky-cell">${role.label}</td>
+          <td colspan="${DAYS.length + 1}"></td>
+        </tr>
+      `;
 
       emps.forEach((emp) => {
         const assignedCount = getAssignedShiftCount(emp.id);
