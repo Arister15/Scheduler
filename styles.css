@@ -575,7 +575,7 @@ select:focus {
   border-color: rgba(248, 113, 113, 0.25);
 }
 
-.day-card.state-partial-unavailable {
+.day-card.state-partial {
   border-color: rgba(251, 191, 36, 0.28);
 }
 
@@ -610,7 +610,7 @@ select:focus {
   background: var(--danger);
 }
 
-.day-card.state-partial-unavailable .day-name::before {
+.day-card.state-partial .day-name::before {
   background: var(--warning);
 }
 

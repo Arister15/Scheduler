@@ -661,7 +661,7 @@
 
       let cardStateClass = 'state-available';
       if (av.mode === 'unavailable_all') cardStateClass = 'state-unavailable';
-      if (av.mode === 'unavailable_hours') cardStateClass = 'state-partial-unavailable';
+      else if (av.mode === 'available_hours' || av.mode === 'unavailable_hours') cardStateClass = 'state-partial';
 
       const card = document.createElement('div');
       card.className = `card day-card ${cardStateClass}`;
