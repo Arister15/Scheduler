@@ -5,14 +5,14 @@
   const MANAGER_CODE = '8351';
   const DEFAULT_SETTINGS = { openTime: '09:30', closeTime: '01:00' };
 
-  // Firebase Configuration: συμπλήρωσε τα στοιχεία από Firebase Console -> Project Settings -> Web App
+  // Firebase Configuration (scheduler-b6a68)
   const FIREBASE_CONFIG = {
-    apiKey: '',
-    authDomain: '',
-    projectId: '',
-    storageBucket: '',
-    messagingSenderId: '',
-    appId: ''
+    apiKey: 'AIzaSyCqgg2nf7kqky6yoZ3xqC0we98jb2p8KkA',
+    authDomain: 'scheduler-b6a68.firebaseapp.com',
+    projectId: 'scheduler-b6a68',
+    storageBucket: 'scheduler-b6a68.firebasestorage.app',
+    messagingSenderId: '66796668954',
+    appId: '1:66796668954:web:d6d14478c08960e697e9a3'
   };
 
   let db = null;
@@ -1341,6 +1341,7 @@
       role,
       insured: role === 'ypodoxi' ? false : staffNewInsured.checked,
       pin,
+      order: appData.employees.length,
       desiredShifts: 4,
       availability: defaultWeek
     };
@@ -2336,7 +2337,12 @@
     saveData(appData);
     renderLoginEmployeeOptions();
     if (currentUserId === 'MANAGER') {
-      renderManagerView();
+      const editingStaff = document.activeElement && document.activeElement.closest('#mgr-staff-panel, #settings-form');
+      if (!editingStaff) {
+        renderManagerView();
+      } else {
+        updateRoleFilterCounts();
+      }
     } else if (currentUserId) {
       const me = appData.employees.find((e) => e.id === currentUserId);
       if (me) {
@@ -2356,8 +2362,9 @@
       db.collection('employees').limit(1).get().then((snap) => {
         if (snap.empty) {
           const batch = db.batch();
-          appData.employees.forEach((emp) => {
-            batch.set(db.collection('employees').doc(emp.id), emp);
+          appData.employees.forEach((emp, idx) => {
+            const payload = { ...emp, order: typeof emp.order === 'number' ? emp.order : idx };
+            batch.set(db.collection('employees').doc(emp.id), payload);
           });
           appData.longTermRequests.forEach((req) => {
             batch.set(db.collection('longTermRequests').doc(req.id), req);
@@ -2376,6 +2383,7 @@
         if (snap.empty) return;
         const list = [];
         snap.forEach((doc) => list.push(doc.data()));
+        list.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.name.localeCompare(b.name, 'el'));
         appData.employees = list;
         refreshActiveUIFromCloud();
       });
