@@ -184,13 +184,18 @@
           <div class="time-row">
             <div class="form-group">
               <label for="shift-from">Έναρξη</label>
-              <input type="time" id="shift-from" value="18:00" required>
+              <input type="time" id="shift-from" value="17:00" required>
             </div>
             <div class="form-group">
               <label for="shift-to">Λήξη</label>
-              <input type="time" id="shift-to" value="02:00" required>
+              <input type="time" id="shift-to" value="01:00" required>
             </div>
           </div>
+
+          <label class="checkbox-row" for="shift-uncertain">
+            <input type="checkbox" id="shift-uncertain">
+            <span>Αβέβαιη ώρα λήξης (με «?» π.χ. 09:30 - 17:30 ?)</span>
+          </label>
 
           <div class="modal-footer">
             <button type="button" class="btn btn-danger-ghost" id="modal-remove-shift-btn">Αφαίρεση βάρδιας</button>

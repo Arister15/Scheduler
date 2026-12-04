@@ -221,6 +221,10 @@
       .toUpperCase();
   }
 
+  function formatShiftLabel(shift, separator = ' – ') {
+    return `${shift.from}${separator}${shift.to}${shift.uncertain ? ' ?' : ''}`;
+  }
+
   function roleLabel(roleId) {
     const found = ROLES.find((r) => r.id === roleId);
     return found ? found.label : roleId;
@@ -331,6 +335,7 @@
   const shiftModalForm = document.getElementById('shift-modal-form');
   const shiftFromInput = document.getElementById('shift-from');
   const shiftToInput = document.getElementById('shift-to');
+  const shiftUncertainInput = document.getElementById('shift-uncertain');
   const modalRemoveBtn = document.getElementById('modal-remove-shift-btn');
 
   const toastEl = document.getElementById('toast');
@@ -662,7 +667,7 @@
               Βάρδιες: ${assignedCount} / ${emp.desiredShifts} μεροκάματα
             </span>
             ${assignedShift
-              ? `<button type="button" class="assigned-chip">${assignedShift.from}–${assignedShift.to}</button>`
+              ? `<button type="button" class="assigned-chip">${formatShiftLabel(assignedShift, '–')}</button>`
               : `<button type="button" class="btn btn-secondary btn-sm">+ Βάρδια</button>`
             }
           </div>
@@ -730,7 +735,7 @@
           let label = '+';
           let hint = '';
           if (shift) {
-            label = `${shift.from}–${shift.to}`;
+            label = formatShiftLabel(shift, '–');
           } else if (!avInfo.available) {
             label = 'Κλειστό';
           } else if (avInfo.windows.length === 1 && avInfo.windows[0].allDay) {
@@ -794,11 +799,13 @@
     if (existing) {
       shiftFromInput.value = existing.from;
       shiftToInput.value = existing.to;
+      shiftUncertainInput.checked = Boolean(existing.uncertain);
       modalRemoveBtn.hidden = false;
     } else {
       const firstWin = avInfo.windows[0];
       shiftFromInput.value = firstWin ? firstWin.from : '17:00';
       shiftToInput.value = firstWin ? firstWin.to : '01:00';
+      shiftUncertainInput.checked = false;
       modalRemoveBtn.hidden = true;
     }
 
@@ -823,7 +830,8 @@
     if (!appData.schedule[empId]) appData.schedule[empId] = {};
     appData.schedule[empId][dayId] = {
       from: shiftFromInput.value,
-      to: shiftToInput.value
+      to: shiftToInput.value,
+      uncertain: shiftUncertainInput.checked
     };
     saveData(appData);
     closeShiftModal();
@@ -847,23 +855,49 @@
   });
 
   // Export & Reset
-  document.getElementById('copy-schedule-btn').addEventListener('click', async () => {
-    let text = 'ΕΒΔΟΜΑΔΙΑΙΟ ΠΡΟΓΡΑΜΜΑ\n\n';
-    ROLES.forEach((role) => {
-      const emps = appData.employees.filter((e) => e.role === role.id);
-      text += `=== ${role.label.toUpperCase()} ===\n`;
-      emps.forEach((emp) => {
-        const shifts = DAYS
-          .map((d) => {
-            const s = appData.schedule[emp.id]?.[d.id];
-            return s ? `${d.short}: ${s.from}-${s.to}` : null;
-          })
-          .filter(Boolean);
-        text += `${emp.name}: ${shifts.length ? shifts.join(' | ') : 'Ρεπό / Χωρίς βάρδιες'}\n`;
+  function formatScheduleText() {
+    const filteredEmps = appData.employees.filter(
+      (e) => mgrRoleFilter === 'all' || e.role === mgrRoleFilter
+    );
+
+    const dayBlocks = DAYS.map((day) => {
+      const dayUpper = toGreekUpper(day.label);
+      const byStartTime = new Map();
+
+      filteredEmps.forEach((emp) => {
+        const shift = appData.schedule[emp.id]?.[day.id];
+        if (!shift) return;
+        if (!byStartTime.has(shift.from)) byStartTime.set(shift.from, []);
+        byStartTime.get(shift.from).push({ name: emp.name, shift });
       });
-      text += '\n';
+
+      const sortedTimes = Array.from(byStartTime.keys()).sort(
+        (a, b) => toShopMin(a) - toShopMin(b)
+      );
+
+      if (sortedTimes.length === 0) {
+        return `${dayUpper} : Ρεπό.`;
+      }
+
+      const lines = sortedTimes.map((startTime, idx) => {
+        const people = byStartTime.get(startTime).map(({ name, shift }) => {
+          if (shift.to !== '01:00' || shift.uncertain) {
+            return `${name} (κλείνει ${shift.to}${shift.uncertain ? '?' : ''})`;
+          }
+          return name;
+        });
+        const prefix = idx === 0 ? `${dayUpper} ${startTime}` : `${startTime}`;
+        return `${prefix} : ${people.join(' , ')}.`;
+      });
+
+      return lines.join('\n');
     });
 
+    return `Πρόγραμμα εβδομάδας 🏄🏽\n\n${dayBlocks.join('\n\n')}`;
+  }
+
+  document.getElementById('copy-schedule-btn').addEventListener('click', async () => {
+    const text = formatScheduleText();
     try {
       await navigator.clipboard.writeText(text);
       showToast('Το πρόγραμμα αντιγράφηκε!');
@@ -996,9 +1030,9 @@
             ctx.fill();
 
             ctx.fillStyle = '#0a0a0c';
-            ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.font = '700 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(`${shift.from} – ${shift.to}`, cellX + dayColW / 2, y + rowH / 2);
+            ctx.fillText(formatShiftLabel(shift, ' - '), cellX + dayColW / 2, y + rowH / 2);
           } else {
             ctx.fillStyle = '#52525e';
             ctx.font = '500 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';

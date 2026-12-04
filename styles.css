@@ -40,6 +40,16 @@
   margin: 0;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 
 html,
@@ -960,6 +970,10 @@ input[type="time"]:focus {
   white-space: nowrap;
 }
 
+.schedule-table th:not(:first-child) {
+  text-align: center;
+}
+
 .schedule-table th:first-child,
 .schedule-table td:first-child {
   position: sticky;
@@ -1090,6 +1104,29 @@ input[type="time"]:focus {
 .time-row input[type="time"] {
   min-width: 0;
   max-width: 100%;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 18px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.checkbox-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
 .modal-footer {
