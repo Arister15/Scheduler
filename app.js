@@ -1078,14 +1078,6 @@
     shiftModal.hidden = false;
   }
 
-  document.getElementById('btn-preset-open').addEventListener('click', () => {
-    modalTimeCtrl.setFrom(getShopBounds().openTime);
-  });
-
-  document.getElementById('btn-preset-close').addEventListener('click', () => {
-    modalTimeCtrl.setTo(getShopBounds().closeTime);
-  });
-
   function closeShiftModal() {
     shiftModal.hidden = true;
     modalTarget = null;
