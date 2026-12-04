@@ -869,6 +869,45 @@
     window.print();
   });
 
+  document.getElementById('random-fill-btn').addEventListener('click', () => {
+    const newSchedule = {};
+    const allDayShifts = [
+      { from: '09:30', to: '17:30' },
+      { from: '12:00', to: '20:00' },
+      { from: '17:00', to: '01:00' },
+      { from: '18:00', to: '01:00' }
+    ];
+
+    appData.employees.forEach((emp) => {
+      const availDays = DAYS.filter((d) => computeAvailableWindows(emp.availability[d.id]).length > 0);
+      // Shuffle available days
+      for (let i = availDays.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [availDays[i], availDays[j]] = [availDays[j], availDays[i]];
+      }
+
+      const targetCount = Math.min(emp.desiredShifts, availDays.length);
+      if (targetCount > 0) newSchedule[emp.id] = {};
+
+      for (let i = 0; i < targetCount; i++) {
+        const day = availDays[i];
+        const windows = computeAvailableWindows(emp.availability[day.id]);
+        const win = windows[Math.floor(Math.random() * windows.length)];
+        if (win.allDay) {
+          const pick = allDayShifts[Math.floor(Math.random() * allDayShifts.length)];
+          newSchedule[emp.id][day.id] = { ...pick };
+        } else {
+          newSchedule[emp.id][day.id] = { from: win.from, to: win.to };
+        }
+      }
+    });
+
+    appData.schedule = newSchedule;
+    saveData(appData);
+    renderManagerView();
+    showToast('Το πρόγραμμα γέμισε τυχαία!');
+  });
+
   document.getElementById('reset-demo-btn').addEventListener('click', () => {
     appData = createSeedData();
     saveData(appData);
