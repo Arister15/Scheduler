@@ -214,6 +214,13 @@
       .replace(/[\u0300-\u036f]/g, '');
   }
 
+  function toGreekUpper(str) {
+    return str
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
+  }
+
   function roleLabel(roleId) {
     const found = ROLES.find((r) => r.id === roleId);
     return found ? found.label : roleId;
@@ -690,7 +697,7 @@
       const emps = appData.employees.filter((e) => e.role === role.id);
       html += `
         <tr class="group-row">
-          <td class="group-sticky-cell">${role.label}</td>
+          <td class="group-sticky-cell">${toGreekUpper(role.label)}</td>
           <td colspan="${DAYS.length + 1}"></td>
         </tr>
       `;
@@ -885,17 +892,16 @@
       : ROLES.filter((r) => r.id === mgrRoleFilter);
 
     const padX = 28;
-    const padY = 28;
-    const nameColW = 180;
-    const dayColW = 152;
-    const totalColW = 96;
-    const tableW = nameColW + DAYS.length * dayColW + totalColW;
+    const padY = 26;
+    const nameColW = 165;
+    const dayColW = 156;
+    const tableW = nameColW + DAYS.length * dayColW;
     const canvasW = tableW + padX * 2;
 
-    const titleH = 54;
+    const titleH = 44;
     const headerH = 42;
     const groupH = 34;
-    const rowH = 50;
+    const rowH = 48;
 
     let totalRowsH = titleH + headerH;
     rolesToShow.forEach((role) => {
@@ -915,15 +921,12 @@
     ctx.fillStyle = '#0a0a0c';
     ctx.fillRect(0, 0, canvasW, canvasH);
 
-    // Title
+    // Title only (clean, no shop hours subtitle)
     ctx.fillStyle = '#d4a373';
-    ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.font = '700 21px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textBaseline = 'middle';
-    ctx.fillText('ΕΒΔΟΜΑΔΙΑΙΟ ΠΡΟΓΡΑΜΜΑ', padX, padY + 20);
-
-    ctx.fillStyle = '#8e8e9a';
-    ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    ctx.fillText('Ωράριο καταστήματος: 09:30 – 01:00', padX, padY + 42);
+    ctx.textAlign = 'left';
+    ctx.fillText('ΕΒΔΟΜΑΔΙΑΙΟ ΠΡΟΓΡΑΜΜΑ', padX, padY + 18);
 
     let y = padY + titleH;
 
@@ -937,27 +940,26 @@
     ctx.fillStyle = '#e4e4e7';
     ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('Υπάλληλος', padX + 12, y + headerH / 2);
+    ctx.fillText('Υπάλληλος', padX + 14, y + headerH / 2);
 
     ctx.textAlign = 'center';
     DAYS.forEach((d, idx) => {
       const cx = padX + nameColW + idx * dayColW + dayColW / 2;
       ctx.fillText(d.label, cx, y + headerH / 2);
     });
-    ctx.fillText('Σύνολο', padX + nameColW + DAYS.length * dayColW + totalColW / 2, y + headerH / 2);
     y += headerH;
 
     // Groups & Employee Rows
     rolesToShow.forEach((role) => {
       const emps = appData.employees.filter((e) => e.role === role.id);
 
-      // Group Row
+      // Group Row (uppercase without Greek accents)
       ctx.fillStyle = '#1d1916';
       ctx.fillRect(padX, y, tableW, groupH);
       ctx.fillStyle = '#e5b889';
       ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(role.label.toUpperCase(), padX + 12, y + groupH / 2);
+      ctx.fillText(toGreekUpper(role.label), padX + 14, y + groupH / 2);
       y += groupH;
 
       emps.forEach((emp, rIdx) => {
@@ -971,22 +973,17 @@
         ctx.lineTo(padX + tableW, y + rowH);
         ctx.stroke();
 
-        // Name & Insured status
+        // Name only (centered vertically, no insured status)
         ctx.fillStyle = '#f4f4f6';
         ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText(emp.name, padX + 12, y + 18);
-
-        ctx.fillStyle = emp.insured ? '#34d399' : '#8e8e9a';
-        ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillText(emp.insured ? 'Ναυτ.' : 'Μη ναυτ.', padX + 12, y + 35);
+        ctx.fillText(emp.name, padX + 14, y + rowH / 2);
 
         // Day cells
         DAYS.forEach((day, dIdx) => {
           const cellX = padX + nameColW + dIdx * dayColW;
           const shift = appData.schedule[emp.id]?.[day.id];
 
-          // Vertical grid line
           ctx.strokeStyle = 'rgba(255,255,255,0.04)';
           ctx.beginPath();
           ctx.moveTo(cellX, y);
@@ -994,7 +991,7 @@
           ctx.stroke();
 
           if (shift) {
-            drawRoundedRect(ctx, cellX + 8, y + 9, dayColW - 16, rowH - 18, 8);
+            drawRoundedRect(ctx, cellX + 9, y + 8, dayColW - 18, rowH - 16, 8);
             ctx.fillStyle = '#d4a373';
             ctx.fill();
 
@@ -1010,33 +1007,19 @@
           }
         });
 
-        // Total shifts column
-        const totX = padX + nameColW + DAYS.length * dayColW;
-        const count = getAssignedShiftCount(emp.id);
-        ctx.fillStyle = count === emp.desiredShifts ? '#34d399' : '#e4e4e7';
-        ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`${count} / ${emp.desiredShifts}`, totX + totalColW / 2, y + rowH / 2);
-
         y += rowH;
       });
     });
 
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        showToast('Σφάλμα δημιουργίας εικόνας');
-        return;
-      }
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'programma-evdomadas.png';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-      showToast('Η εικόνα του προγράμματος κατέβηκε!');
-    }, 'image/png');
+    // Synchronous dataURL trigger preserves user gesture for direct download without prompts
+    const dataUrl = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = 'programma-evdomadas.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    showToast('Η εικόνα του προγράμματος κατέβηκε!');
   }
 
   document.getElementById('download-image-btn').addEventListener('click', exportScheduleAsImage);
