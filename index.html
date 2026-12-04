@@ -123,7 +123,6 @@
             </div>
           </div>
           <div class="topbar-actions">
-            <button type="button" class="btn btn-ghost btn-sm" id="reset-demo-btn" title="Επαναφορά αρχικών δεδομένων">Επαναφορά</button>
             <button type="button" class="btn btn-ghost btn-sm" id="mgr-logout-btn">Έξοδος</button>
           </div>
         </div>
@@ -132,8 +131,8 @@
       <main class="container container-wide">
         <div class="manager-controls">
           <div class="tabs" role="tablist">
-            <button type="button" class="tab active" data-mgr-tab="daily">Ανά Ημέρα &amp; Πόστο</button>
-            <button type="button" class="tab" data-mgr-tab="matrix">Εβδομαδιαίο Πρόγραμμα</button>
+            <button type="button" class="tab active" data-mgr-tab="matrix">Εβδομαδιαίο Πρόγραμμα</button>
+            <button type="button" class="tab" data-mgr-tab="settings">Ρυθμίσεις</button>
           </div>
 
           <div class="role-filters" id="role-filters">
@@ -144,14 +143,8 @@
           </div>
         </div>
 
-        <!-- Tab 1: Daily Availability & Shift Assignment -->
-        <div id="mgr-daily-panel" class="mgr-panel">
-          <div class="day-selector" id="mgr-day-selector"></div>
-          <div id="mgr-daily-content" class="mgr-daily-content"></div>
-        </div>
-
-        <!-- Tab 2: Weekly Schedule Matrix -->
-        <div id="mgr-matrix-panel" class="mgr-panel" hidden>
+        <!-- Tab 1: Weekly Schedule Matrix -->
+        <div id="mgr-matrix-panel" class="mgr-panel">
           <div class="matrix-toolbar">
             <p class="muted">Κάνε κλικ σε οποιοδήποτε κελί για να αναθέσεις ή να επεξεργαστείς βάρδια.</p>
             <div class="matrix-actions">
@@ -164,6 +157,45 @@
             <table class="schedule-table" id="schedule-table"></table>
           </div>
           <div id="coverage-panel" class="card coverage-card"></div>
+        </div>
+
+        <!-- Tab 2: Settings -->
+        <div id="mgr-settings-panel" class="mgr-panel" hidden>
+          <div class="settings-grid">
+            <form id="settings-form" class="card settings-card">
+              <div>
+                <h3>Ωράριο Λειτουργίας Καταστήματος</h3>
+                <p class="muted">Όρισε την ώρα ανοίγματος και κλεισίματος. Προσαρμόζονται αυτόματα οι επιλογές ωρών, η κάλυψη και το τυχαίο πρόγραμμα.</p>
+              </div>
+              <div class="time-row">
+                <div class="form-group">
+                  <label for="setting-open-h">Άνοιγμα</label>
+                  <div class="dual-time">
+                    <select id="setting-open-h" aria-label="Ώρα ανοίγματος"></select>
+                    <span class="time-colon">:</span>
+                    <select id="setting-open-m" aria-label="Λεπτά ανοίγματος"></select>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="setting-close-h">Κλείσιμο</label>
+                  <div class="dual-time">
+                    <select id="setting-close-h" aria-label="Ώρα κλεισίματος"></select>
+                    <span class="time-colon">:</span>
+                    <select id="setting-close-m" aria-label="Λεπτά κλεισίματος"></select>
+                  </div>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full">Αποθήκευση ρυθμίσεων</button>
+            </form>
+
+            <div class="card settings-card">
+              <div>
+                <h3>Επαναφορά Demo Δεδομένων</h3>
+                <p class="muted">Επαναφέρει τους υπαλλήλους, τις διαθεσιμότητες, τις βάρδιες και το ωράριο (09:30 – 01:00) στα αρχικά.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-full" id="reset-demo-btn">Επαναφορά Demo</button>
+            </div>
+          </div>
         </div>
       </main>
     </section>

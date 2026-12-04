@@ -3,8 +3,7 @@
 
   const STORAGE_KEY = 'shiftflow_data_v4';
   const MANAGER_CODE = '8351';
-  const SHOP_OPEN_MIN = 9 * 60 + 30;  // 09:30
-  const SHOP_CLOSE_MIN = 25 * 60;     // 01:00 (next day)
+  const DEFAULT_SETTINGS = { openTime: '09:30', closeTime: '01:00' };
 
   const DAYS = [
     { id: 'mon', label: 'Δευτέρα', short: 'Δευ' },
@@ -162,8 +161,9 @@
     ];
 
     return {
+      settings: { ...DEFAULT_SETTINGS },
       employees: seedEmployees,
-      schedule: {} // { [empId]: { [dayId]: { from: '19:00', to: '03:00' } } }
+      schedule: {} // { [empId]: { [dayId]: { from: '17:00', to: '01:00' } } }
     };
   }
 
@@ -191,6 +191,9 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.employees) && parsed.schedule) {
+          if (!parsed.settings || !parsed.settings.openTime || !parsed.settings.closeTime) {
+            parsed.settings = { ...DEFAULT_SETTINGS };
+          }
           return parsed;
         }
       }
@@ -222,30 +225,85 @@
   }
 
   const TIME_STEP_MIN = 5;
-  const SHOP_HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1];
 
   function pad2(n) {
     return String(n).padStart(2, '0');
   }
 
+  function getShopBounds() {
+    const settings = (appData && appData.settings) || DEFAULT_SETTINGS;
+    const [oh, om] = (settings.openTime || DEFAULT_SETTINGS.openTime).split(':').map(Number);
+    const [ch, cm] = (settings.closeTime || DEFAULT_SETTINGS.closeTime).split(':').map(Number);
+    const openMin = oh * 60 + om;
+    let closeMin = ch * 60 + cm;
+    if (closeMin <= openMin) closeMin += 1440;
+
+    const hours = [];
+    const startH = Math.floor(openMin / 60);
+    const endH = Math.floor(closeMin / 60);
+    for (let h = startH; h <= endH; h++) {
+      hours.push(h % 24);
+    }
+
+    return {
+      openTime: fromShopMin(openMin),
+      closeTime: fromShopMin(closeMin),
+      openMin,
+      closeMin,
+      hours
+    };
+  }
+
+  function toShopMin(hhmm) {
+    const { openMin, closeMin } = getShopBounds();
+    if (!hhmm || !hhmm.includes(':')) return openMin;
+    const [h, m] = hhmm.split(':').map(Number);
+    let mins = h * 60 + m;
+    if (closeMin > 1440) {
+      const afterMidnight = closeMin - 1440;
+      if (mins < openMin && mins <= afterMidnight + 120) {
+        mins += 1440;
+      }
+    }
+    return mins;
+  }
+
+  function fromShopMin(mins) {
+    const wrapped = ((mins % 1440) + 1440) % 1440;
+    const h = String(Math.floor(wrapped / 60)).padStart(2, '0');
+    const m = String(wrapped % 60).padStart(2, '0');
+    return `${h}:${m}`;
+  }
+
+  function hourToShopMin(hourNum, openMin, closeMin) {
+    let m = hourNum * 60;
+    if (closeMin > 1440 && m < openMin - (openMin % 60) && m + 1440 <= closeMin + 59) {
+      m += 1440;
+    }
+    return m;
+  }
+
   function clampStartTime(val) {
+    const { openMin, closeMin } = getShopBounds();
     const m = toShopMin(val);
     const rounded = Math.round(m / TIME_STEP_MIN) * TIME_STEP_MIN;
-    return fromShopMin(Math.max(SHOP_OPEN_MIN, Math.min(SHOP_CLOSE_MIN - TIME_STEP_MIN, rounded)));
+    return fromShopMin(Math.max(openMin, Math.min(closeMin - TIME_STEP_MIN, rounded)));
   }
 
   function clampEndTime(val, fromVal) {
+    const { closeMin } = getShopBounds();
     const fromM = toShopMin(clampStartTime(fromVal));
     const m = toShopMin(val);
-    if (m <= fromM) return fromShopMin(SHOP_CLOSE_MIN);
+    if (m <= fromM) return fromShopMin(closeMin);
     const rounded = Math.round(m / TIME_STEP_MIN) * TIME_STEP_MIN;
-    return fromShopMin(Math.max(fromM + TIME_STEP_MIN, Math.min(SHOP_CLOSE_MIN, rounded)));
+    return fromShopMin(Math.max(fromM + TIME_STEP_MIN, Math.min(closeMin, rounded)));
   }
 
-  function getAllowedMinutesForHour(hourNum, minShopMin, maxShopMin) {
+  function getAllowedMinutesForHour(hourNum, minShopMin, maxShopMin, openMin, closeMin) {
     const mins = [];
+    const baseH = hourToShopMin(hourNum, openMin, closeMin);
     for (let m = 0; m < 60; m += TIME_STEP_MIN) {
-      const shopMin = (hourNum < 6 ? hourNum + 24 : hourNum) * 60 + m;
+      const shopMin = baseH + m;
       if (shopMin >= minShopMin && shopMin <= maxShopMin) {
         mins.push(m);
       }
@@ -253,11 +311,13 @@
     return mins;
   }
 
-  function populateDualSelect(hourSel, minSel, minShopMin, maxShopMin, targetVal) {
+  function populateDualSelect(hourSel, minSel, hoursList, minShopMin, maxShopMin, openMin, closeMin, targetVal) {
     const [rawH, rawM] = targetVal.split(':').map(Number);
-    const validHours = SHOP_HOURS.filter((h) => getAllowedMinutesForHour(h, minShopMin, maxShopMin).length > 0);
+    const validHours = hoursList.filter(
+      (h) => getAllowedMinutesForHour(h, minShopMin, maxShopMin, openMin, closeMin).length > 0
+    );
     const selH = validHours.includes(rawH) ? rawH : validHours[0];
-    const validMins = getAllowedMinutesForHour(selH, minShopMin, maxShopMin);
+    const validMins = getAllowedMinutesForHour(selH, minShopMin, maxShopMin, openMin, closeMin);
     const selM = validMins.includes(rawM) ? rawM : validMins[0];
 
     hourSel.innerHTML = validHours
@@ -271,14 +331,15 @@
   }
 
   function wireDualTimePair(fromH, fromM, toH, toM, initialFrom, initialTo, onChange) {
+    const { openMin, closeMin, hours } = getShopBounds();
     let curFrom = clampStartTime(initialFrom);
     let curTo = clampEndTime(initialTo, curFrom);
 
     const syncAll = () => {
-      curFrom = populateDualSelect(fromH, fromM, SHOP_OPEN_MIN, SHOP_CLOSE_MIN - TIME_STEP_MIN, curFrom);
+      curFrom = populateDualSelect(fromH, fromM, hours, openMin, closeMin - TIME_STEP_MIN, openMin, closeMin, curFrom);
       const fromMinTotal = toShopMin(curFrom);
       curTo = clampEndTime(curTo, curFrom);
-      curTo = populateDualSelect(toH, toM, fromMinTotal + TIME_STEP_MIN, SHOP_CLOSE_MIN, curTo);
+      curTo = populateDualSelect(toH, toM, hours, fromMinTotal + TIME_STEP_MIN, closeMin, openMin, closeMin, curTo);
       if (onChange) onChange(curFrom, curTo);
     };
 
@@ -286,7 +347,7 @@
 
     fromH.onchange = () => {
       curFrom = `${fromH.value}:${fromM.value}`;
-      const allowed = getAllowedMinutesForHour(Number(fromH.value), SHOP_OPEN_MIN, SHOP_CLOSE_MIN - TIME_STEP_MIN);
+      const allowed = getAllowedMinutesForHour(Number(fromH.value), openMin, closeMin - TIME_STEP_MIN, openMin, closeMin);
       if (!allowed.includes(Number(fromM.value))) {
         curFrom = `${fromH.value}:${pad2(allowed[0])}`;
       }
@@ -300,7 +361,7 @@
 
     toH.onchange = () => {
       const fromMinTotal = toShopMin(curFrom);
-      const allowed = getAllowedMinutesForHour(Number(toH.value), fromMinTotal + TIME_STEP_MIN, SHOP_CLOSE_MIN);
+      const allowed = getAllowedMinutesForHour(Number(toH.value), fromMinTotal + TIME_STEP_MIN, closeMin, openMin, closeMin);
       const pickedM = allowed.includes(Number(toM.value)) ? Number(toM.value) : allowed[0];
       curTo = `${toH.value}:${pad2(pickedM)}`;
       syncAll();
@@ -323,55 +384,47 @@
     return found ? found.label : roleId;
   }
 
-  function toShopMin(hhmm) {
-    if (!hhmm || !hhmm.includes(':')) return SHOP_OPEN_MIN;
-    const [h, m] = hhmm.split(':').map(Number);
-    let mins = h * 60 + m;
-    if (h < 6) mins += 24 * 60;
-    return mins;
-  }
-
-  function fromShopMin(mins) {
-    const wrapped = ((mins % 1440) + 1440) % 1440;
-    const h = String(Math.floor(wrapped / 60)).padStart(2, '0');
-    const m = String(wrapped % 60).padStart(2, '0');
-    return `${h}:${m}`;
-  }
-
-  // Translates any employee availability (whether "can" or "cannot") into exact available hours within 09:30-01:00.
+  // Translates any employee availability (whether "can" or "cannot") into exact available hours within shop bounds.
   function computeAvailableWindows(av) {
+    const { openTime, closeTime, openMin, closeMin } = getShopBounds();
     if (!av || av.mode === 'unavailable_all') return [];
     if (av.mode === 'available_all') {
-      return [{ from: '09:30', to: '01:00', allDay: true }];
+      return [{ from: openTime, to: closeTime, allDay: true }];
     }
     if (av.mode === 'available_hours') {
-      return [{ from: av.from || '09:30', to: av.to || '01:00', allDay: false }];
+      const rawStart = toShopMin(av.from || openTime);
+      const rawEnd = toShopMin(av.to || closeTime);
+      const cStart = Math.max(openMin, rawStart);
+      const cEnd = Math.min(closeMin, rawEnd);
+      if (cEnd <= cStart) return [];
+      return [{ from: fromShopMin(cStart), to: fromShopMin(cEnd), allDay: cStart === openMin && cEnd === closeMin }];
     }
-    // mode === 'unavailable_hours': subtract [uFrom, uTo] from [09:30, 01:00]
-    const uStart = Math.max(SHOP_OPEN_MIN, Math.min(SHOP_CLOSE_MIN, toShopMin(av.from)));
-    const uEnd = Math.max(SHOP_OPEN_MIN, Math.min(SHOP_CLOSE_MIN, toShopMin(av.to)));
+    // mode === 'unavailable_hours': subtract [uFrom, uTo] from [openMin, closeMin]
+    const uStart = Math.max(openMin, Math.min(closeMin, toShopMin(av.from)));
+    const uEnd = Math.max(openMin, Math.min(closeMin, toShopMin(av.to)));
     if (uEnd <= uStart) {
-      return [{ from: '09:30', to: '01:00', allDay: true }];
+      return [{ from: openTime, to: closeTime, allDay: true }];
     }
     const windows = [];
-    if (uStart > SHOP_OPEN_MIN) {
-      windows.push({ from: fromShopMin(SHOP_OPEN_MIN), to: fromShopMin(uStart), allDay: false });
+    if (uStart > openMin) {
+      windows.push({ from: fromShopMin(openMin), to: fromShopMin(uStart), allDay: false });
     }
-    if (uEnd < SHOP_CLOSE_MIN) {
-      windows.push({ from: fromShopMin(uEnd), to: fromShopMin(SHOP_CLOSE_MIN), allDay: false });
+    if (uEnd < closeMin) {
+      windows.push({ from: fromShopMin(uEnd), to: fromShopMin(closeMin), allDay: false });
     }
     return windows;
   }
 
   function formatAvailability(av) {
+    const { openTime, closeTime } = getShopBounds();
     const windows = computeAvailableWindows(av);
     if (windows.length === 0) {
       return { text: 'Δεν μπορεί', shortText: 'Κλειστό', cls: 'avail-none', available: false, windows };
     }
     if (windows.length === 1 && windows[0].allDay) {
       return {
-        text: 'Μπορεί όλη μέρα (09:30 – 01:00)',
-        shortText: '09:30–01:00',
+        text: `Μπορεί όλη μέρα (${openTime} – ${closeTime})`,
+        shortText: `${openTime}–${closeTime}`,
         cls: 'avail-all',
         available: true,
         windows
@@ -393,12 +446,12 @@
   let draftAvailability = null;
   let draftDesiredShifts = 5;
 
-  let mgrTab = 'daily'; // 'daily' | 'matrix'
+  let mgrTab = 'matrix'; // 'matrix' | 'settings'
   let mgrRoleFilter = 'all'; // 'all' | 'bar' | 'service' | 'ypodoxi'
-  let mgrSelectedDay = 'mon';
   let modalTarget = null; // { empId, dayId }
 
   // DOM Elements
+  const appEl = document.getElementById('app');
   const loginView = document.getElementById('login-view');
   const employeeView = document.getElementById('employee-view');
   const managerView = document.getElementById('manager-view');
@@ -415,12 +468,17 @@
   const shiftPillsEl = document.getElementById('shift-pills');
   const daysListEl = document.getElementById('days-list');
 
-  const mgrDaySelector = document.getElementById('mgr-day-selector');
-  const mgrDailyContent = document.getElementById('mgr-daily-content');
-  const mgrDailyPanel = document.getElementById('mgr-daily-panel');
+  const roleFiltersEl = document.getElementById('role-filters');
   const mgrMatrixPanel = document.getElementById('mgr-matrix-panel');
+  const mgrSettingsPanel = document.getElementById('mgr-settings-panel');
   const scheduleTable = document.getElementById('schedule-table');
   const coveragePanel = document.getElementById('coverage-panel');
+
+  const settingsForm = document.getElementById('settings-form');
+  const settingOpenH = document.getElementById('setting-open-h');
+  const settingOpenM = document.getElementById('setting-open-m');
+  const settingCloseH = document.getElementById('setting-close-h');
+  const settingCloseM = document.getElementById('setting-close-m');
 
   const shiftModal = document.getElementById('shift-modal');
   const modalTitle = document.getElementById('modal-title');
@@ -451,8 +509,36 @@
     loginView.hidden = viewName !== 'login';
     employeeView.hidden = viewName !== 'employee';
     managerView.hidden = viewName !== 'manager';
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    appEl.scrollTop = 0;
   }
+
+  // Lock top/bottom overscroll bounce on mobile (especially iOS Safari)
+  let touchStartY = 0;
+  appEl.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    touchStartY = e.touches[0].clientY;
+    const maxScroll = appEl.scrollHeight - appEl.clientHeight;
+    if (maxScroll <= 0) return;
+    if (appEl.scrollTop <= 0) appEl.scrollTop = 1;
+    else if (appEl.scrollTop >= maxScroll) appEl.scrollTop = maxScroll - 1;
+  }, { passive: true });
+
+  appEl.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 1) return;
+    if (e.target && e.target.closest('.table-wrap')) return;
+    const maxScroll = appEl.scrollHeight - appEl.clientHeight;
+    if (maxScroll <= 0) {
+      e.preventDefault();
+      return;
+    }
+    const curY = e.touches[0].clientY;
+    const deltaY = curY - touchStartY;
+    if (appEl.scrollTop <= 0 && deltaY > 0) {
+      e.preventDefault();
+    } else if (appEl.scrollTop >= maxScroll && deltaY < 0) {
+      e.preventDefault();
+    }
+  }, { passive: false });
 
   // Login Logic
   function attemptLogin(rawInput) {
@@ -680,8 +766,9 @@
   }
 
   function renderManagerView() {
-    mgrDailyPanel.hidden = mgrTab !== 'daily';
     mgrMatrixPanel.hidden = mgrTab !== 'matrix';
+    mgrSettingsPanel.hidden = mgrTab !== 'settings';
+    roleFiltersEl.hidden = mgrTab !== 'matrix';
 
     document.querySelectorAll('[data-mgr-tab]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-mgr-tab') === mgrTab);
@@ -691,13 +778,32 @@
       btn.classList.toggle('active', btn.getAttribute('data-role') === mgrRoleFilter);
     });
 
-    if (mgrTab === 'daily') {
-      renderMgrDaySelector();
-      renderMgrDailyContent();
-    } else {
+    if (mgrTab === 'matrix') {
       renderMgrMatrix();
+    } else {
+      renderMgrSettings();
     }
   }
+
+  function renderMgrSettings() {
+    const all24Hours = Array.from({ length: 24 }, (_, i) => i);
+    const { openTime, closeTime } = getShopBounds();
+    populateDualSelect(settingOpenH, settingOpenM, all24Hours, 0, 1435, 0, 1435, openTime);
+    populateDualSelect(settingCloseH, settingCloseM, all24Hours, 0, 1435, 0, 1435, closeTime);
+  }
+
+  settingsForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const newOpen = `${settingOpenH.value}:${settingOpenM.value}`;
+    const newClose = `${settingCloseH.value}:${settingCloseM.value}`;
+    if (newOpen === newClose) {
+      showToast('Το άνοιγμα και το κλείσιμο δεν μπορεί να είναι ίδια');
+      return;
+    }
+    appData.settings = { openTime: newOpen, closeTime: newClose };
+    saveData(appData);
+    showToast(`Ωράριο ενημερώθηκε (${newOpen} – ${newClose})`);
+  });
 
   document.querySelectorAll('[data-mgr-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -712,93 +818,6 @@
       renderManagerView();
     });
   });
-
-  function renderMgrDaySelector() {
-    mgrDaySelector.innerHTML = '';
-    DAYS.forEach((day) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `day-pill${mgrSelectedDay === day.id ? ' active' : ''}`;
-      btn.innerHTML = `<span class="day-full">${day.label}</span><span class="day-short">${day.short}</span>`;
-      btn.addEventListener('click', () => {
-        mgrSelectedDay = day.id;
-        renderManagerView();
-      });
-      mgrDaySelector.appendChild(btn);
-    });
-  }
-
-  function renderMgrDailyContent() {
-    mgrDailyContent.innerHTML = '';
-    const rolesToShow = mgrRoleFilter === 'all'
-      ? ROLES
-      : ROLES.filter((r) => r.id === mgrRoleFilter);
-
-    rolesToShow.forEach((role) => {
-      const emps = appData.employees.filter((e) => e.role === role.id);
-      const section = document.createElement('div');
-      section.className = 'role-section';
-
-      const availCount = emps.filter((e) => e.availability[mgrSelectedDay]?.mode !== 'unavailable_all').length;
-
-      section.innerHTML = `
-        <div class="role-section-header">
-          <div class="role-section-title">
-            <h3>${role.label}</h3>
-            <span class="badge badge-role">${availCount}/${emps.length} διαθέσιμοι</span>
-          </div>
-        </div>
-        <div class="emp-grid"></div>
-      `;
-
-      const grid = section.querySelector('.emp-grid');
-      emps.forEach((emp) => {
-        const av = emp.availability[mgrSelectedDay];
-        const avInfo = formatAvailability(av);
-        const assignedCount = getAssignedShiftCount(emp.id);
-        const assignedShift = appData.schedule[emp.id]?.[mgrSelectedDay];
-
-        let counterCls = '';
-        if (assignedCount === emp.desiredShifts) counterCls = 'met';
-        else if (assignedCount > emp.desiredShifts) counterCls = 'over';
-
-        const insuredHtml = emp.role === 'ypodoxi'
-          ? ''
-          : `<div class="emp-card-meta">
-               <span class="badge ${emp.insured ? 'badge-insured-yes' : 'badge-insured-no'}">
-                 ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}
-               </span>
-             </div>`;
-
-        const card = document.createElement('div');
-        card.className = 'card emp-card';
-        card.innerHTML = `
-          <div class="emp-card-top">
-            <div>
-              <div class="emp-card-name">${emp.name}</div>
-              ${insuredHtml}
-            </div>
-          </div>
-          <div class="avail-tag ${avInfo.cls}">${avInfo.text}</div>
-          <div class="emp-card-footer">
-            <span class="shifts-counter ${counterCls}">
-              Βάρδιες: ${assignedCount} / ${emp.desiredShifts} μεροκάματα
-            </span>
-            ${assignedShift
-              ? `<button type="button" class="assigned-chip">${formatShiftLabel(assignedShift, '–')}</button>`
-              : `<button type="button" class="btn btn-secondary btn-sm">+ Βάρδια</button>`
-            }
-          </div>
-        `;
-
-        const actionBtn = card.querySelector('.emp-card-footer button');
-        actionBtn.addEventListener('click', () => openShiftModal(emp.id, mgrSelectedDay));
-        grid.appendChild(card);
-      });
-
-      mgrDailyContent.appendChild(section);
-    });
-  }
 
   function renderMgrMatrix() {
     const rolesToShow = mgrRoleFilter === 'all'
@@ -903,12 +922,14 @@
   }
 
   function computeInsuredCoverage(dayId) {
+    const { openMin, closeMin } = getShopBounds();
     const insuredEmps = appData.employees.filter((e) => e.role !== 'ypodoxi' && e.insured);
-    const totalSpan = SHOP_CLOSE_MIN - SHOP_OPEN_MIN;
+    const totalSpan = closeMin - openMin;
     const step = 30;
     const slots = [];
 
-    for (let m = SHOP_OPEN_MIN; m < SHOP_CLOSE_MIN; m += step) {
+    for (let m = openMin; m < closeMin; m += step) {
+      const slotEnd = Math.min(m + step, closeMin);
       let count = 0;
       insuredEmps.forEach((emp) => {
         const shift = appData.schedule[emp.id]?.[dayId];
@@ -916,12 +937,12 @@
         const sStart = toShopMin(shift.from);
         let sEnd = toShopMin(shift.to);
         if (sEnd <= sStart) sEnd += 24 * 60;
-        if (sStart <= m && sEnd >= m + step) {
+        if (sStart <= m && sEnd >= slotEnd) {
           count++;
         }
       });
       const level = count === 0 ? 0 : count === 1 ? 1 : 2;
-      slots.push({ fromMin: m, toMin: m + step, level });
+      slots.push({ fromMin: m, toMin: slotEnd, level });
     }
 
     const merged = [];
@@ -944,6 +965,8 @@
 
   function renderCoveragePanel() {
     if (!coveragePanel) return;
+    const { openTime, closeTime, openMin, closeMin } = getShopBounds();
+    const midTime = fromShopMin(Math.round((openMin + closeMin) / 2 / TIME_STEP_MIN) * TIME_STEP_MIN);
 
     const rowsHtml = DAYS.map((day) => {
       const segments = computeInsuredCoverage(day.id);
@@ -977,7 +1000,7 @@
       <div class="coverage-header">
         <div>
           <h3>Κάλυψη Ναυτολογημένων (Bar + Service)</h3>
-          <p class="muted">Έλεγχος αν υπάρχουν 1–2 ναυτολογημένοι στο καράβι ανά ώρα (09:30–01:00)</p>
+          <p class="muted">Έλεγχος αν υπάρχουν 1–2 ναυτολογημένοι στο καράβι ανά ώρα (${openTime}–${closeTime})</p>
         </div>
         <div class="coverage-legend">
           <span class="legend-item"><span class="dot dot-0"></span> 0 (Κενό)</span>
@@ -988,9 +1011,9 @@
       <div class="coverage-axis">
         <div></div>
         <div class="coverage-axis-labels">
-          <span>09:30</span>
-          <span>17:00</span>
-          <span>01:00</span>
+          <span>${openTime}</span>
+          <span>${midTime}</span>
+          <span>${closeTime}</span>
         </div>
       </div>
       <div class="coverage-rows">${rowsHtml}</div>
@@ -1025,8 +1048,10 @@
       modalRemoveBtn.hidden = false;
     } else {
       const firstWin = avInfo.windows[0];
-      initialFrom = clampStartTime(firstWin ? firstWin.from : '17:00');
-      initialTo = clampEndTime(firstWin ? firstWin.to : '01:00', initialFrom);
+      const { openMin, closeMin } = getShopBounds();
+      const defaultFrom = fromShopMin(Math.round((openMin + closeMin) / 2 / TIME_STEP_MIN) * TIME_STEP_MIN);
+      initialFrom = clampStartTime(firstWin ? firstWin.from : defaultFrom);
+      initialTo = clampEndTime(firstWin ? firstWin.to : getShopBounds().closeTime, initialFrom);
       shiftUncertainInput.checked = false;
       modalRemoveBtn.hidden = true;
     }
@@ -1112,8 +1137,9 @@
       }
 
       const lines = sortedTimes.map((startTime, idx) => {
+        const { closeTime } = getShopBounds();
         const people = byStartTime.get(startTime).map(({ name, shift }) => {
-          if (shift.to !== '01:00' || shift.uncertain) {
+          if (shift.to !== closeTime || shift.uncertain) {
             return `${name} (κλείνει ${shift.to}${shift.uncertain ? '?' : ''})`;
           }
           return name;
@@ -1298,12 +1324,17 @@
   document.getElementById('download-image-btn').addEventListener('click', exportScheduleAsImage);
 
   document.getElementById('random-fill-btn').addEventListener('click', () => {
+    const { openMin, closeMin, openTime, closeTime } = getShopBounds();
+    const span = closeMin - openMin;
+    const mid1 = fromShopMin(Math.round((openMin + span * 0.5) / TIME_STEP_MIN) * TIME_STEP_MIN);
+    const mid2 = fromShopMin(Math.round((openMin + span * 0.25) / TIME_STEP_MIN) * TIME_STEP_MIN);
+    const mid3 = fromShopMin(Math.round((openMin + span * 0.75) / TIME_STEP_MIN) * TIME_STEP_MIN);
     const newSchedule = {};
     const allDayShifts = [
-      { from: '09:30', to: '17:30' },
-      { from: '12:00', to: '20:00' },
-      { from: '17:00', to: '01:00' },
-      { from: '18:00', to: '01:00' }
+      { from: openTime, to: mid1 },
+      { from: mid2, to: mid3 },
+      { from: mid1, to: closeTime },
+      { from: openTime, to: closeTime }
     ];
 
     appData.employees.forEach((emp) => {
