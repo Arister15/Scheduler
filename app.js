@@ -270,6 +270,15 @@
           }
           if (!parsed.events || typeof parsed.events !== 'object') {
             parsed.events = {};
+          } else {
+            Object.keys(parsed.events).forEach((dId) => {
+              const raw = parsed.events[dId];
+              const arr = Array.isArray(raw) ? raw : raw ? [raw] : [];
+              parsed.events[dId] = arr.map((ev, idx) => ({
+                ...ev,
+                id: ev.id || `ev_${dId}_${idx}`
+              }));
+            });
           }
           return parsed;
         }
@@ -331,12 +340,21 @@
     };
   }
 
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function toShopMin(hhmm) {
     const { openMin, closeMin } = getShopBounds();
     if (!hhmm || !hhmm.includes(':')) return openMin;
     const [h, m] = hhmm.split(':').map(Number);
     let mins = h * 60 + m;
-    if (closeMin > 1440) {
+    if (closeMin >= 1440) {
       const afterMidnight = closeMin - 1440;
       if (mins < openMin && mins <= afterMidnight + 120) {
         mins += 1440;
@@ -354,7 +372,7 @@
 
   function hourToShopMin(hourNum, openMin, closeMin) {
     let m = hourNum * 60;
-    if (closeMin > 1440 && m < openMin - (openMin % 60) && m + 1440 <= closeMin + 59) {
+    if (closeMin >= 1440 && m < openMin - (openMin % 60) && m + 1440 <= closeMin + 59) {
       m += 1440;
     }
     return m;
@@ -465,8 +483,11 @@
   function getDayEvents(dayId) {
     const raw = appData?.events?.[dayId];
     if (!raw) return [];
-    const list = Array.isArray(raw) ? raw : [raw];
-    return [...list].sort((a, b) => toShopMin(a.from) - toShopMin(b.from));
+    const list = (Array.isArray(raw) ? raw : [raw]).map((ev, idx) => ({
+      ...ev,
+      id: ev.id || `ev_${dayId}_${idx}`
+    }));
+    return list.sort((a, b) => toShopMin(a.from) - toShopMin(b.from));
   }
 
   function formatEventSummary(ev) {
@@ -676,7 +697,7 @@
 
   appEl.addEventListener('touchmove', (e) => {
     if (e.touches.length !== 1) return;
-    if (e.target && e.target.closest('.table-wrap')) return;
+    if (e.target && e.target.closest('.table-wrap, .modal')) return;
     const maxScroll = appEl.scrollHeight - appEl.clientHeight;
     if (maxScroll <= 0) {
       e.preventDefault();
@@ -1142,8 +1163,8 @@
         if (ev) {
           html += `
             <td class="day-cell">
-              <button type="button" class="event-cell-pill" data-event-day="${d.id}" data-event-id="${ev.id || ''}">
-                <span>${formatEventSummary(ev)}</span>
+              <button type="button" class="event-cell-pill" data-event-day="${d.id}" data-event-id="${escapeHtml(ev.id || '')}">
+                <span>${escapeHtml(formatEventSummary(ev))}</span>
                 <span>${ev.from}–${ev.to}</span>
               </button>
             </td>
@@ -1469,12 +1490,11 @@
     eventExistingList.hidden = false;
 
     list.forEach((ev, idx) => {
-      const evId = ev.id || `legacy_${idx}`;
-      if (!ev.id) ev.id = evId;
+      const evId = ev.id || `ev_${eventModalDayId}_${idx}`;
       const item = document.createElement('div');
       item.className = `event-existing-item${eventEditingId === evId ? ' editing' : ''}`;
       item.innerHTML = `
-        <button type="button" class="event-existing-btn">${formatEventSummary(ev)} (${ev.from}–${ev.to})</button>
+        <button type="button" class="event-existing-btn">${escapeHtml(formatEventSummary(ev))} (${ev.from}–${ev.to})</button>
         <button type="button" class="btn btn-danger-ghost btn-sm" aria-label="Διαγραφή">×</button>
       `;
 
@@ -1482,7 +1502,8 @@
         openEventModal(eventModalDayId, evId);
       });
 
-      item.querySelector('.btn-danger-ghost').addEventListener('click', () => {
+      item.querySelector('.btn-danger-ghost').addEventListener('click', (e) => {
+        e.stopPropagation();
         const updated = getDayEvents(eventModalDayId).filter((x) => x.id !== evId);
         if (updated.length > 0) appData.events[eventModalDayId] = updated;
         else delete appData.events[eventModalDayId];
