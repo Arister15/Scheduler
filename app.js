@@ -218,7 +218,8 @@
       settings: { ...DEFAULT_SETTINGS },
       employees: seedEmployees,
       schedule: {}, // { [empId]: { [dayId]: { from: '17:00', to: '01:00' } } }
-      events: {},   // { [dayId]: { type: 'prive' | 'party', from: '18:00', to: '19:15', title: '50ppl' } }
+      events: {},   // { [dayId]: [{ id, type: 'prive' | 'party', from, to, title, ppl }] }
+      eventsWeekStart: getCurrentWeekDates().mon,
       longTermRequests: [
         {
           id: 'lt_demo_1',
@@ -267,6 +268,13 @@
           }
           if (!Array.isArray(parsed.longTermRequests)) {
             parsed.longTermRequests = [];
+          }
+          const currentWeekMon = getCurrentWeekDates().mon;
+          if (!parsed.eventsWeekStart) {
+            parsed.eventsWeekStart = currentWeekMon;
+          } else if (parsed.eventsWeekStart !== currentWeekMon) {
+            parsed.events = {};
+            parsed.eventsWeekStart = currentWeekMon;
           }
           if (!parsed.events || typeof parsed.events !== 'object') {
             parsed.events = {};
@@ -1028,7 +1036,19 @@
     return Object.keys(empSched).length;
   }
 
+  function syncWeekRollover() {
+    const currentWeekMon = getCurrentWeekDates().mon;
+    if (appData.eventsWeekStart && appData.eventsWeekStart !== currentWeekMon) {
+      appData.events = {};
+      appData.eventsWeekStart = currentWeekMon;
+      saveData(appData);
+    } else if (!appData.eventsWeekStart) {
+      appData.eventsWeekStart = currentWeekMon;
+    }
+  }
+
   function renderManagerView() {
+    syncWeekRollover();
     mgrMatrixPanel.hidden = mgrTab !== 'matrix';
     mgrSettingsPanel.hidden = mgrTab !== 'settings';
     roleFiltersEl.hidden = mgrTab !== 'matrix';
@@ -1601,6 +1621,7 @@
       ? list.map((x) => (x.id === eventEditingId ? entry : x))
       : [...list, entry];
 
+    appData.eventsWeekStart = getCurrentWeekDates().mon;
     appData.events[eventModalDayId] = nextList.sort((a, b) => toShopMin(a.from) - toShopMin(b.from));
     saveData(appData);
     closeEventModal();
@@ -1976,9 +1997,10 @@
 
   document.getElementById('reset-demo-btn').addEventListener('click', () => {
     appData.schedule = {};
+    appData.events = {};
     saveData(appData);
     renderManagerView();
-    showToast('Το πρόγραμμα διαγράφηκε');
+    showToast('Το πρόγραμμα και τα events διαγράφηκαν');
   });
 
   // Service Worker Registration (auto-check for latest version)
