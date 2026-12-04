@@ -23,6 +23,59 @@
 
   // Seed data: Άρης is the primary employee in Bar (ναυτολογημένος).
   // 4 more random employees in Bar + 5 in Service + 5 in Υποδοχή for testing Manager view.
+  function toISODate(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function addDaysISO(iso, deltaDays) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + deltaDays);
+    return toISODate(dt);
+  }
+
+  function getTodayISO() {
+    return toISODate(new Date());
+  }
+
+  function getCurrentWeekDates() {
+    const now = new Date();
+    const dayOfWeek = now.getDay(); // 0=Sun, 1=Mon...
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon);
+    const map = {};
+    DAYS.forEach((d, idx) => {
+      map[d.id] = toISODate(new Date(monDate.getFullYear(), monDate.getMonth(), monDate.getDate() + idx));
+    });
+    return map;
+  }
+
+  const GREEK_MONTHS = ['Ιαν', 'Φεβ', 'Μαρ', 'Απρ', 'Μαΐ', 'Ιουν', 'Ιουλ', 'Αυγ', 'Σεπ', 'Οκτ', 'Νοε', 'Δεκ'];
+
+  function formatGreekDateShort(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return `${d} ${GREEK_MONTHS[m - 1]} ${y}`;
+  }
+
+  function formatGreekDateRange(fromIso, toIso) {
+    const [y1, m1, d1] = fromIso.split('-').map(Number);
+    const [y2, m2, d2] = toIso.split('-').map(Number);
+    const dt1 = new Date(y1, m1 - 1, d1);
+    const dt2 = new Date(y2, m2 - 1, d2);
+    const daysCount = Math.round((dt2 - dt1) / 86400000) + 1;
+    const daysLabel = daysCount === 1 ? '1 μέρα' : `${daysCount} μέρες`;
+
+    if (fromIso === toIso) {
+      return `${formatGreekDateShort(fromIso)} (${daysLabel})`;
+    }
+    if (y1 === y2 && m1 === m2) {
+      return `${d1} – ${d2} ${GREEK_MONTHS[m1 - 1]} ${y1} (${daysLabel})`;
+    }
+    return `${formatGreekDateShort(fromIso)} – ${formatGreekDateShort(toIso)} (${daysLabel})`;
+  }
+
   function createSeedData() {
     const seedEmployees = [
       // Bar (5)
@@ -160,10 +213,27 @@
       }
     ];
 
+    const today = getTodayISO();
     return {
       settings: { ...DEFAULT_SETTINGS },
       employees: seedEmployees,
-      schedule: {} // { [empId]: { [dayId]: { from: '17:00', to: '01:00' } } }
+      schedule: {}, // { [empId]: { [dayId]: { from: '17:00', to: '01:00' } } }
+      longTermRequests: [
+        {
+          id: 'lt_demo_1',
+          empId: 'bar_2',
+          fromDate: addDaysISO(today, 10),
+          toDate: addDaysISO(today, 12),
+          note: 'Ταξίδι'
+        },
+        {
+          id: 'lt_demo_2',
+          empId: 'srv_1',
+          fromDate: addDaysISO(today, 21),
+          toDate: addDaysISO(today, 21),
+          note: 'Προσωπική υποχρέωση'
+        }
+      ]
     };
   }
 
@@ -193,6 +263,9 @@
         if (parsed && Array.isArray(parsed.employees) && parsed.schedule) {
           if (!parsed.settings || !parsed.settings.openTime || !parsed.settings.closeTime) {
             parsed.settings = { ...DEFAULT_SETTINGS };
+          }
+          if (!Array.isArray(parsed.longTermRequests)) {
+            parsed.longTermRequests = [];
           }
           return parsed;
         }
@@ -394,6 +467,28 @@
     return found ? found.label : roleId;
   }
 
+  function getLongTermBlockForDate(empId, dateIso) {
+    const list = (appData && appData.longTermRequests) || [];
+    return list.find((r) => r.empId === empId && r.fromDate <= dateIso && dateIso <= r.toDate) || null;
+  }
+
+  function getEffectiveAvailability(emp, dayId) {
+    const weekDates = getCurrentWeekDates();
+    const dateIso = weekDates[dayId];
+    const lt = dateIso ? getLongTermBlockForDate(emp.id, dateIso) : null;
+    if (lt) {
+      const { openTime, closeTime } = getShopBounds();
+      return {
+        mode: 'unavailable_all',
+        from: openTime,
+        to: closeTime,
+        longTermLocked: true,
+        longTermNote: lt.note || ''
+      };
+    }
+    return emp.availability[dayId];
+  }
+
   // Translates any employee availability (whether "can" or "cannot") into exact available hours within shop bounds.
   function computeAvailableWindows(av) {
     const { openTime, closeTime, openMin, closeMin } = getShopBounds();
@@ -489,6 +584,18 @@
   const settingOpenM = document.getElementById('setting-open-m');
   const settingCloseH = document.getElementById('setting-close-h');
   const settingCloseM = document.getElementById('setting-close-m');
+
+  const longtermForm = document.getElementById('longterm-form');
+  const ltFromInput = document.getElementById('lt-from');
+  const ltToInput = document.getElementById('lt-to');
+  const ltNoteInput = document.getElementById('lt-note');
+  const empLongtermListEl = document.getElementById('emp-longterm-list');
+
+  const settingsGridEl = document.querySelector('.settings-grid');
+  const mgrLongtermPanel = document.getElementById('mgr-longterm-panel');
+  const mgrLongtermList = document.getElementById('mgr-longterm-list');
+  const mgrLongtermCount = document.getElementById('mgr-longterm-count');
+  let mgrSettingsSubView = 'main'; // 'main' | 'longterm'
 
   const shiftModal = document.getElementById('shift-modal');
   const modalTitle = document.getElementById('modal-title');
@@ -629,7 +736,73 @@
 
     renderShiftsStepper();
     renderDaysList();
+    renderEmpLongTermSection(emp.id);
   }
+
+  function renderEmpLongTermSection(empId) {
+    const today = getTodayISO();
+    ltFromInput.min = today;
+    ltToInput.min = today;
+    if (!ltFromInput.value || ltFromInput.value < today) ltFromInput.value = today;
+    if (!ltToInput.value || ltToInput.value < ltFromInput.value) ltToInput.value = ltFromInput.value;
+
+    const myRequests = (appData.longTermRequests || [])
+      .filter((r) => r.empId === empId && r.toDate >= today)
+      .sort((a, b) => a.fromDate.localeCompare(b.fromDate));
+
+    empLongtermListEl.innerHTML = '';
+    if (myRequests.length === 0) return;
+
+    myRequests.forEach((req) => {
+      const item = document.createElement('div');
+      item.className = 'longterm-item';
+      item.innerHTML = `
+        <div class="longterm-item-info">
+          <span class="longterm-dates">${formatGreekDateRange(req.fromDate, req.toDate)}</span>
+          ${req.note ? `<span class="longterm-note">${req.note}</span>` : ''}
+        </div>
+        <button type="button" class="btn btn-danger-ghost btn-sm" aria-label="Διαγραφή">×</button>
+      `;
+      item.querySelector('button').addEventListener('click', () => {
+        appData.longTermRequests = appData.longTermRequests.filter((r) => r.id !== req.id);
+        saveData(appData);
+        renderEmpLongTermSection(empId);
+        renderDaysList();
+        showToast('Η ημερομηνία αφαιρέθηκε');
+      });
+      empLongtermListEl.appendChild(item);
+    });
+  }
+
+  ltFromInput.addEventListener('change', () => {
+    ltToInput.min = ltFromInput.value;
+    if (ltToInput.value < ltFromInput.value) {
+      ltToInput.value = ltFromInput.value;
+    }
+  });
+
+  longtermForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!currentUserId || currentUserId === 'MANAGER') return;
+    const fromDate = ltFromInput.value;
+    const toDate = ltToInput.value || fromDate;
+    if (!fromDate || toDate < fromDate) {
+      showToast('Έλεγξε τις ημερομηνίες');
+      return;
+    }
+    appData.longTermRequests.push({
+      id: `lt_${Date.now()}`,
+      empId: currentUserId,
+      fromDate,
+      toDate,
+      note: ltNoteInput.value.trim()
+    });
+    saveData(appData);
+    ltNoteInput.value = '';
+    renderEmpLongTermSection(currentUserId);
+    renderDaysList();
+    showToast('Η μακροχρόνια απουσία καταχωρήθηκε!');
+  });
 
   function renderShiftsStepper() {
     shiftsValueEl.textContent = draftDesiredShifts;
@@ -663,14 +836,16 @@
 
   function renderDaysList() {
     daysListEl.innerHTML = '';
+    const weekDates = getCurrentWeekDates();
 
     DAYS.forEach((day) => {
+      const ltBlock = currentUserId ? getLongTermBlockForDate(currentUserId, weekDates[day.id]) : null;
       const av = draftAvailability[day.id];
-      const isCan = av.mode === 'available_all' || av.mode === 'available_hours';
-      const isAllDay = av.mode === 'available_all' || av.mode === 'unavailable_all';
+      const isCan = !ltBlock && (av.mode === 'available_all' || av.mode === 'available_hours');
+      const isAllDay = ltBlock || av.mode === 'available_all' || av.mode === 'unavailable_all';
 
       let cardStateClass = 'state-available';
-      if (av.mode === 'unavailable_all') cardStateClass = 'state-unavailable';
+      if (ltBlock || av.mode === 'unavailable_all') cardStateClass = 'state-unavailable';
       else if (av.mode === 'available_hours' || av.mode === 'unavailable_hours') cardStateClass = 'state-partial';
 
       const card = document.createElement('div');
@@ -679,11 +854,15 @@
       card.innerHTML = `
         <div class="day-card-top">
           <span class="day-name">${day.label}</span>
-          <div class="segmented" role="group" aria-label="${day.label}">
-            <button type="button" class="seg-btn ${isCan ? 'active-can' : ''}" data-action="can">Μπορώ</button>
-            <button type="button" class="seg-btn ${!isCan ? 'active-cannot' : ''}" data-action="cannot">Δεν μπορώ</button>
-          </div>
+          ${ltBlock
+            ? `<span class="badge badge-this-week">Μακροχρόνια απουσία${ltBlock.note ? ` • ${ltBlock.note}` : ''}</span>`
+            : `<div class="segmented" role="group" aria-label="${day.label}">
+                 <button type="button" class="seg-btn ${isCan ? 'active-can' : ''}" data-action="can">Μπορώ</button>
+                 <button type="button" class="seg-btn ${!isCan ? 'active-cannot' : ''}" data-action="cannot">Δεν μπορώ</button>
+               </div>`
+          }
         </div>
+        ${ltBlock ? '' : `
         <div class="day-card-sub">
           <div class="sub-mode-row">
             <span class="time-range-label">${isCan ? 'Διάρκεια:' : 'Εύρος:'}</span>
@@ -717,42 +896,44 @@
               </div>
             </div>
           ` : ''}
-        </div>
+        </div>`}
       `;
 
-      card.querySelector('[data-action="can"]').addEventListener('click', () => {
-        if (!isCan) {
-          av.mode = 'available_all';
-          renderDaysList();
-        }
-      });
-
-      card.querySelector('[data-action="cannot"]').addEventListener('click', () => {
-        if (isCan) {
-          av.mode = 'unavailable_all';
-          renderDaysList();
-        }
-      });
-
-      card.querySelector('[data-sub="all"]').addEventListener('click', () => {
-        av.mode = isCan ? 'available_all' : 'unavailable_all';
-        renderDaysList();
-      });
-
-      card.querySelector('[data-sub="hours"]').addEventListener('click', () => {
-        av.mode = isCan ? 'available_hours' : 'unavailable_hours';
-        renderDaysList();
-      });
-
-      const fromH = card.querySelector('.time-from-h');
-      const fromM = card.querySelector('.time-from-m');
-      const toH = card.querySelector('.time-to-h');
-      const toM = card.querySelector('.time-to-m');
-      if (fromH && fromM && toH && toM) {
-        wireDualTimePair(fromH, fromM, toH, toM, av.from, av.to, (newFrom, newTo) => {
-          av.from = newFrom;
-          av.to = newTo;
+      if (!ltBlock) {
+        card.querySelector('[data-action="can"]').addEventListener('click', () => {
+          if (!isCan) {
+            av.mode = 'available_all';
+            renderDaysList();
+          }
         });
+
+        card.querySelector('[data-action="cannot"]').addEventListener('click', () => {
+          if (isCan) {
+            av.mode = 'unavailable_all';
+            renderDaysList();
+          }
+        });
+
+        card.querySelector('[data-sub="all"]').addEventListener('click', () => {
+          av.mode = isCan ? 'available_all' : 'unavailable_all';
+          renderDaysList();
+        });
+
+        card.querySelector('[data-sub="hours"]').addEventListener('click', () => {
+          av.mode = isCan ? 'available_hours' : 'unavailable_hours';
+          renderDaysList();
+        });
+
+        const fromH = card.querySelector('.time-from-h');
+        const fromM = card.querySelector('.time-from-m');
+        const toH = card.querySelector('.time-to-h');
+        const toM = card.querySelector('.time-to-m');
+        if (fromH && fromM && toH && toM) {
+          wireDualTimePair(fromH, fromM, toH, toM, av.from, av.to, (newFrom, newTo) => {
+            av.from = newFrom;
+            av.to = newTo;
+          });
+        }
       }
 
       daysListEl.appendChild(card);
@@ -796,11 +977,77 @@
   }
 
   function renderMgrSettings() {
-    const all24Hours = Array.from({ length: 24 }, (_, i) => i);
-    const { openTime, closeTime } = getShopBounds();
-    populateDualSelect(settingOpenH, settingOpenM, all24Hours, 0, 1435, 0, 1435, openTime);
-    populateDualSelect(settingCloseH, settingCloseM, all24Hours, 0, 1435, 0, 1435, closeTime);
+    settingsGridEl.hidden = mgrSettingsSubView !== 'main';
+    mgrLongtermPanel.hidden = mgrSettingsSubView !== 'longterm';
+
+    const today = getTodayISO();
+    const upcoming = (appData.longTermRequests || [])
+      .filter((r) => r.toDate >= today)
+      .sort((a, b) => a.fromDate.localeCompare(b.fromDate));
+
+    mgrLongtermCount.textContent = String(upcoming.length);
+
+    if (mgrSettingsSubView === 'main') {
+      const all24Hours = Array.from({ length: 24 }, (_, i) => i);
+      const { openTime, closeTime } = getShopBounds();
+      populateDualSelect(settingOpenH, settingOpenM, all24Hours, 0, 1435, 0, 1435, openTime);
+      populateDualSelect(settingCloseH, settingCloseM, all24Hours, 0, 1435, 0, 1435, closeTime);
+    } else {
+      renderMgrLongTermList(upcoming);
+    }
   }
+
+  function renderMgrLongTermList(upcoming) {
+    mgrLongtermList.innerHTML = '';
+    if (upcoming.length === 0) {
+      mgrLongtermList.innerHTML = `<div class="card longterm-empty">Δεν υπάρχουν προγραμματισμένες μελλοντικές απουσίες.</div>`;
+      return;
+    }
+
+    const weekDates = getCurrentWeekDates();
+    const weekStart = weekDates.mon;
+    const weekEnd = weekDates.sun;
+
+    upcoming.forEach((req) => {
+      const emp = appData.employees.find((e) => e.id === req.empId);
+      if (!emp) return;
+      const inCurrentWeek = req.fromDate <= weekEnd && req.toDate >= weekStart;
+
+      const card = document.createElement('div');
+      card.className = 'card longterm-mgr-card';
+      card.innerHTML = `
+        <div class="longterm-mgr-left">
+          <div class="longterm-mgr-top">
+            <strong>${emp.name}</strong>
+            <span class="badge badge-role">${roleLabel(emp.role)}</span>
+            ${inCurrentWeek ? '<span class="badge badge-this-week">Αυτή την εβδομάδα</span>' : ''}
+          </div>
+          <span class="longterm-dates">${formatGreekDateRange(req.fromDate, req.toDate)}</span>
+          ${req.note ? `<span class="longterm-note">${req.note}</span>` : ''}
+        </div>
+        <button type="button" class="btn btn-danger-ghost btn-sm" aria-label="Διαγραφή">×</button>
+      `;
+
+      card.querySelector('button').addEventListener('click', () => {
+        appData.longTermRequests = appData.longTermRequests.filter((r) => r.id !== req.id);
+        saveData(appData);
+        renderMgrSettings();
+        showToast('Η απουσία διαγράφηκε');
+      });
+
+      mgrLongtermList.appendChild(card);
+    });
+  }
+
+  document.getElementById('open-longterm-btn').addEventListener('click', () => {
+    mgrSettingsSubView = 'longterm';
+    renderMgrSettings();
+  });
+
+  document.getElementById('close-longterm-btn').addEventListener('click', () => {
+    mgrSettingsSubView = 'main';
+    renderMgrSettings();
+  });
 
   settingsForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -818,6 +1065,7 @@
   document.querySelectorAll('[data-mgr-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       mgrTab = btn.getAttribute('data-mgr-tab');
+      if (mgrTab === 'settings') mgrSettingsSubView = 'main';
       renderManagerView();
     });
   });
@@ -874,7 +1122,7 @@
         `;
 
         DAYS.forEach((day) => {
-          const av = emp.availability[day.id];
+          const av = getEffectiveAvailability(emp, day.id);
           const avInfo = formatAvailability(av);
           const shift = appData.schedule[emp.id]?.[day.id];
 
@@ -888,6 +1136,7 @@
             label = formatShiftLabel(shift, '–');
           } else if (!avInfo.available) {
             label = 'Κλειστό';
+            if (av?.longTermLocked) hint = 'Άδεια';
           } else if (avInfo.windows.length === 1 && avInfo.windows[0].allDay) {
             label = 'Όλη μέρα';
           } else {
@@ -1038,7 +1287,7 @@
 
     modalTarget = { empId, dayId };
     const existing = appData.schedule[empId]?.[dayId];
-    const av = emp.availability[dayId];
+    const av = getEffectiveAvailability(emp, dayId);
     const avInfo = formatAvailability(av);
 
     modalTitle.textContent = `${emp.name} — ${day.label}`;
@@ -1047,7 +1296,9 @@
       : `${roleLabel(emp.role)} • ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}`;
 
     modalAvailBanner.className = `availability-banner avail-tag ${avInfo.cls}`;
-    modalAvailBanner.textContent = `Δήλωση υπαλλήλου: ${avInfo.text}`;
+    modalAvailBanner.textContent = av?.longTermLocked
+      ? `Μακροχρόνια απουσία${av.longTermNote ? `: ${av.longTermNote}` : ''}`
+      : `Δήλωση υπαλλήλου: ${avInfo.text}`;
 
     let initialFrom;
     let initialTo;
@@ -1348,7 +1599,7 @@
     ];
 
     appData.employees.forEach((emp) => {
-      const availDays = DAYS.filter((d) => computeAvailableWindows(emp.availability[d.id]).length > 0);
+      const availDays = DAYS.filter((d) => computeAvailableWindows(getEffectiveAvailability(emp, d.id)).length > 0);
       // Shuffle available days
       for (let i = availDays.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -1360,7 +1611,7 @@
 
       for (let i = 0; i < targetCount; i++) {
         const day = availDays[i];
-        const windows = computeAvailableWindows(emp.availability[day.id]);
+        const windows = computeAvailableWindows(getEffectiveAvailability(emp, day.id));
         const win = windows[Math.floor(Math.random() * windows.length)];
         if (win.allDay) {
           const pick = allDayShifts[Math.floor(Math.random() * allDayShifts.length)];

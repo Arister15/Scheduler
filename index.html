@@ -100,6 +100,32 @@
 
         <div id="days-list" class="days-list"></div>
 
+        <div class="section-heading" style="margin-top: 24px;">
+          <h3>Μακροχρόνια απουσία</h3>
+          <span class="muted">Δήλωσε μελλοντικές ημερομηνίες που δεν μπορείς</span>
+        </div>
+
+        <div class="card longterm-emp-card">
+          <form id="longterm-form" class="longterm-form">
+            <div class="time-row">
+              <div class="form-group">
+                <label for="lt-from">Από ημερομηνία</label>
+                <input type="date" id="lt-from" required>
+              </div>
+              <div class="form-group">
+                <label for="lt-to">Έως ημερομηνία</label>
+                <input type="date" id="lt-to" required>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="lt-note">Σημείωση (προαιρετικό)</label>
+              <input type="text" id="lt-note" placeholder="π.χ. Εξεταστική, ταξίδι..." maxlength="60">
+            </div>
+            <button type="submit" class="btn btn-secondary btn-full">+ Προσθήκη ημερομηνίας</button>
+          </form>
+          <div id="emp-longterm-list" class="longterm-list"></div>
+        </div>
+
         <div class="sticky-save-bar">
           <button type="button" class="btn btn-primary btn-full" id="save-availability-btn">
             Αποθήκευση διαθεσιμότητας
@@ -185,6 +211,19 @@
               <button type="submit" class="btn btn-primary btn-full">Αποθήκευση ρυθμίσεων</button>
             </form>
 
+            <div class="card settings-card longterm-entry-card" id="open-longterm-btn" role="button" tabindex="0">
+              <div class="longterm-entry-row">
+                <div>
+                  <h3>Μακροχρόνια</h3>
+                  <p class="muted">Μελλοντικές ημερομηνίες απουσίας υπαλλήλων</p>
+                </div>
+                <div class="longterm-entry-right">
+                  <span class="badge badge-role" id="mgr-longterm-count">0</span>
+                  <span class="chevron" aria-hidden="true">›</span>
+                </div>
+              </div>
+            </div>
+
             <div class="card settings-card">
               <div>
                 <h3>Επαναφορά Demo Δεδομένων</h3>
@@ -192,6 +231,14 @@
               </div>
               <button type="button" class="btn btn-secondary btn-full" id="reset-demo-btn">Επαναφορά Demo</button>
             </div>
+          </div>
+
+          <div id="mgr-longterm-panel" class="longterm-mgr-panel" hidden>
+            <div class="longterm-mgr-header">
+              <button type="button" class="btn btn-ghost btn-sm" id="close-longterm-btn">‹ Πίσω</button>
+              <h3>Μακροχρόνια</h3>
+            </div>
+            <div id="mgr-longterm-list" class="longterm-mgr-list"></div>
           </div>
         </div>
       </main>

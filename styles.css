@@ -297,6 +297,7 @@ h3 { font-size: 0.98rem; font-weight: 600; color: var(--text); }
 
 input[type="text"],
 input[type="time"],
+input[type="date"],
 select {
   -webkit-appearance: none;
   appearance: none;
@@ -330,6 +331,7 @@ input[type="text"]::placeholder {
 
 input[type="text"]:focus,
 input[type="time"]:focus,
+input[type="date"]:focus,
 select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
@@ -1298,6 +1300,141 @@ select:focus {
 
 .settings-card .time-row {
   margin-bottom: 0;
+}
+
+/* Long-term Unavailability */
+.longterm-emp-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.longterm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.longterm-form .time-row {
+  margin-bottom: 0;
+}
+
+.longterm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.longterm-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(10, 10, 14, 0.55);
+  border: 1px solid var(--border);
+}
+
+.longterm-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.longterm-dates {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.longterm-note {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.longterm-entry-card {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.longterm-entry-card:active {
+  transform: scale(0.99);
+}
+
+.longterm-entry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.longterm-entry-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.chevron {
+  font-size: 1.4rem;
+  line-height: 1;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.longterm-mgr-panel {
+  max-width: 820px;
+}
+
+.longterm-mgr-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.longterm-mgr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.longterm-mgr-card {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.longterm-mgr-left {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.longterm-mgr-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.badge-this-week {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+
+.longterm-empty {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.88rem;
 }
 
 /* Modal */
