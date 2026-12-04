@@ -1585,6 +1585,47 @@
   document.getElementById('download-image-btn').addEventListener('click', exportScheduleAsImage);
 
   document.getElementById('random-fill-btn').addEventListener('click', () => {
+    const today = getTodayISO();
+    const weekDates = getCurrentWeekDates();
+    const dayIds = DAYS.map((d) => d.id);
+    const sampleNotes = ['Ταξίδι', 'Εξεταστική', 'Προσωπική υποχρέωση', 'Οικογενειακό τραπέζι', 'Ρεπό εξωτερικό'];
+
+    // Pick 3 random distinct employees and create 3 random long-term absences (1 in current week, 2 upcoming)
+    const shuffledEmps = [...appData.employees];
+    for (let i = shuffledEmps.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffledEmps[i], shuffledEmps[j]] = [shuffledEmps[j], shuffledEmps[i]];
+    }
+
+    const randomDayId = dayIds[Math.floor(Math.random() * dayIds.length)];
+    const curWeekDayIso = weekDates[randomDayId] >= today ? weekDates[randomDayId] : today;
+    const futureOffset1 = 7 + Math.floor(Math.random() * 8);
+    const futureOffset2 = 15 + Math.floor(Math.random() * 12);
+
+    appData.longTermRequests = [
+      {
+        id: `lt_rand_1_${Date.now()}`,
+        empId: shuffledEmps[0].id,
+        fromDate: curWeekDayIso,
+        toDate: curWeekDayIso,
+        note: sampleNotes[Math.floor(Math.random() * sampleNotes.length)]
+      },
+      {
+        id: `lt_rand_2_${Date.now()}`,
+        empId: shuffledEmps[1].id,
+        fromDate: addDaysISO(today, futureOffset1),
+        toDate: addDaysISO(today, futureOffset1 + Math.floor(Math.random() * 3)),
+        note: sampleNotes[Math.floor(Math.random() * sampleNotes.length)]
+      },
+      {
+        id: `lt_rand_3_${Date.now()}`,
+        empId: shuffledEmps[2].id,
+        fromDate: addDaysISO(today, futureOffset2),
+        toDate: addDaysISO(today, futureOffset2 + Math.floor(Math.random() * 2)),
+        note: sampleNotes[Math.floor(Math.random() * sampleNotes.length)]
+      }
+    ];
+
     const { openMin, closeMin, openTime, closeTime } = getShopBounds();
     const span = closeMin - openMin;
     const mid1 = fromShopMin(Math.round((openMin + span * 0.5) / TIME_STEP_MIN) * TIME_STEP_MIN);
