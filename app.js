@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'shiftflow_data_v1';
+  const STORAGE_KEY = 'shiftflow_data_v2';
   const MANAGER_CODE = '8351';
 
   const DAYS = [
@@ -32,13 +32,13 @@
         insured: true,
         desiredShifts: 5,
         availability: {
-          mon: { mode: 'available_all', from: '18:00', to: '02:00' },
-          tue: { mode: 'available_hours', from: '19:00', to: '03:00' },
-          wed: { mode: 'unavailable_all', from: '18:00', to: '02:00' },
-          thu: { mode: 'available_all', from: '18:00', to: '02:00' },
-          fri: { mode: 'available_all', from: '18:00', to: '03:00' },
-          sat: { mode: 'available_all', from: '18:00', to: '03:00' },
-          sun: { mode: 'unavailable_hours', from: '09:00', to: '15:00' }
+          mon: { mode: 'available_all', from: '09:30', to: '01:00' },
+          tue: { mode: 'available_hours', from: '17:00', to: '01:00' },
+          wed: { mode: 'unavailable_all', from: '09:30', to: '01:00' },
+          thu: { mode: 'available_all', from: '09:30', to: '01:00' },
+          fri: { mode: 'available_all', from: '09:30', to: '01:00' },
+          sat: { mode: 'available_all', from: '09:30', to: '01:00' },
+          sun: { mode: 'unavailable_hours', from: '09:30', to: '15:00' }
         }
       },
       {
@@ -167,12 +167,12 @@
 
   function randomWeek(seedOffset) {
     const presets = [
-      { mode: 'available_all', from: '18:00', to: '02:00' },
-      { mode: 'available_hours', from: '18:00', to: '01:00' },
-      { mode: 'available_hours', from: '20:00', to: '03:00' },
-      { mode: 'unavailable_all', from: '18:00', to: '02:00' },
-      { mode: 'unavailable_hours', from: '09:00', to: '16:00' },
-      { mode: 'available_all', from: '19:00', to: '03:00' },
+      { mode: 'available_all', from: '09:30', to: '01:00' },
+      { mode: 'available_hours', from: '17:00', to: '01:00' },
+      { mode: 'available_hours', from: '09:30', to: '17:30' },
+      { mode: 'unavailable_all', from: '09:30', to: '01:00' },
+      { mode: 'unavailable_hours', from: '09:30', to: '15:00' },
+      { mode: 'available_all', from: '18:00', to: '01:00' },
       { mode: 'unavailable_hours', from: '12:00', to: '18:00' }
     ];
     const week = {};
@@ -537,7 +537,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `day-pill${mgrSelectedDay === day.id ? ' active' : ''}`;
-      btn.textContent = day.label;
+      btn.innerHTML = `<span class="day-full">${day.label}</span><span class="day-short">${day.short}</span>`;
       btn.addEventListener('click', () => {
         mgrSelectedDay = day.id;
         renderManagerView();
@@ -729,8 +729,8 @@
       shiftToInput.value = existing.to;
       modalRemoveBtn.hidden = false;
     } else {
-      shiftFromInput.value = av?.mode === 'available_hours' ? av.from : '19:00';
-      shiftToInput.value = av?.mode === 'available_hours' ? av.to : '03:00';
+      shiftFromInput.value = av?.mode === 'available_hours' ? av.from : '17:00';
+      shiftToInput.value = av?.mode === 'available_hours' ? av.to : '01:00';
       modalRemoveBtn.hidden = true;
     }
 
