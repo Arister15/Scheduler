@@ -47,6 +47,14 @@ body {
   touch-action: manipulation;
   overscroll-behavior-y: contain;
   background-color: var(--bg);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.table-wrap::-webkit-scrollbar {
+  display: none;
 }
 
 body {
@@ -90,9 +98,7 @@ h3 { font-size: 0.98rem; font-weight: 600; color: var(--text); }
 }
 
 .card {
-  background: var(--card-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--card-bg-solid);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px rgba(0, 0, 0, 0.28);
@@ -263,15 +269,21 @@ h3 { font-size: 0.98rem; font-weight: 600; color: var(--text); }
 
 input[type="text"],
 input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   font-family: inherit;
   font-size: 1rem;
-  padding: 13px 14px;
+  padding: 12px 14px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: rgba(10, 10, 14, 0.85);
+  background: rgba(10, 10, 14, 0.9);
   color: var(--text);
   outline: none;
+  box-sizing: border-box;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -642,22 +654,24 @@ input[type="time"]:focus {
 }
 
 .time-inputs {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
   width: 100%;
 }
 
 .time-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
   min-width: 0;
+  width: 100%;
 }
 
 .time-field-label {
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -666,8 +680,9 @@ input[type="time"]:focus {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  padding: 9px 8px;
-  font-size: 0.95rem;
+  height: 44px;
+  padding: 8px 12px;
+  font-size: 1rem;
   text-align: center;
   box-sizing: border-box;
 }
@@ -942,14 +957,36 @@ input[type="time"]:focus {
   white-space: nowrap;
 }
 
+.schedule-table th:first-child,
+.schedule-table td:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--card-bg-solid);
+  z-index: 2;
+  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.35);
+}
+
+.schedule-table th:first-child {
+  background: #1a1a21;
+  z-index: 4;
+}
+
 .schedule-table tr.group-row td {
-  background: rgba(212, 163, 115, 0.08);
+  background: #1b1817;
   font-weight: 700;
   color: var(--accent-strong);
   font-size: 0.8rem;
   padding: 8px 10px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.schedule-table tr.group-row td.group-sticky-cell {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: #1b1817;
+  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.35);
 }
 
 .cell-btn {
