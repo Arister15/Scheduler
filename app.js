@@ -558,6 +558,23 @@
     return windows;
   }
 
+  function isShiftConflicting(shift, av) {
+    if (!shift) return false;
+    const windows = computeAvailableWindows(av);
+    if (windows.length === 0) return true;
+
+    const sStart = toShopMin(shift.from);
+    let sEnd = toShopMin(shift.to);
+    if (sEnd <= sStart) sEnd += 24 * 60;
+
+    return !windows.some((w) => {
+      const wStart = toShopMin(w.from);
+      let wEnd = toShopMin(w.to);
+      if (wEnd <= wStart) wEnd += 24 * 60;
+      return wStart <= sStart && sEnd <= wEnd;
+    });
+  }
+
   function formatAvailability(av) {
     const { openTime, closeTime } = getShopBounds();
     const windows = computeAvailableWindows(av);
@@ -1073,22 +1090,14 @@
       card.innerHTML = `
         <div class="longterm-mgr-left">
           <div class="longterm-mgr-top">
-            <strong>${emp.name}</strong>
+            <strong>${escapeHtml(emp.name)}</strong>
             <span class="badge badge-role">${roleLabel(emp.role)}</span>
             ${inCurrentWeek ? '<span class="badge badge-this-week">Αυτή την εβδομάδα</span>' : ''}
           </div>
           <span class="longterm-dates">${formatGreekDateRange(req.fromDate, req.toDate)}</span>
-          ${req.note ? `<span class="longterm-note">${req.note}</span>` : ''}
+          ${req.note ? `<span class="longterm-note">${escapeHtml(req.note)}</span>` : ''}
         </div>
-        <button type="button" class="btn btn-danger-ghost btn-sm" aria-label="Διαγραφή">×</button>
       `;
-
-      card.querySelector('button').addEventListener('click', () => {
-        appData.longTermRequests = appData.longTermRequests.filter((r) => r.id !== req.id);
-        saveData(appData);
-        renderMgrSettings();
-        showToast('Η απουσία διαγράφηκε');
-      });
 
       mgrLongtermList.appendChild(card);
     });
@@ -1210,8 +1219,12 @@
           const shift = appData.schedule[emp.id]?.[day.id];
 
           let cellCls = 'cell-btn';
-          if (shift) cellCls += ' has-shift';
-          else if (!avInfo.available) cellCls += ' cell-unavail';
+          if (shift) {
+            cellCls += ' has-shift';
+            if (isShiftConflicting(shift, av)) cellCls += ' has-shift-conflict';
+          } else if (!avInfo.available) {
+            cellCls += ' cell-unavail';
+          }
 
           let label = '+';
           let hint = '';
@@ -1962,10 +1975,10 @@
   });
 
   document.getElementById('reset-demo-btn').addEventListener('click', () => {
-    appData = createSeedData();
+    appData.schedule = {};
     saveData(appData);
     renderManagerView();
-    showToast('Επαναφορά demo δεδομένων ολοκληρώθηκε');
+    showToast('Το πρόγραμμα διαγράφηκε');
   });
 
   // Service Worker Registration (auto-check for latest version)

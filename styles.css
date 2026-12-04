@@ -1239,6 +1239,12 @@ select:focus {
   font-weight: 700;
 }
 
+.cell-btn.has-shift.has-shift-conflict {
+  border-color: #f87171;
+  background: linear-gradient(135deg, #fb923c, #f87171);
+  color: #0a0a0c;
+}
+
 .cell-btn.cell-unavail {
   background: var(--danger-soft);
   border-color: var(--danger-border);
