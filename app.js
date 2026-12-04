@@ -1011,15 +1011,22 @@
       });
     });
 
-    // Synchronous dataURL trigger preserves user gesture for direct download without prompts
-    const dataUrl = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = 'programma-evdomadas.png';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    showToast('Η εικόνα του προγράμματος κατέβηκε!');
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        showToast('Σφάλμα δημιουργίας εικόνας');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'programma-evdomadas.png';
+      a.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast('Η εικόνα του προγράμματος κατέβηκε!');
+    }, 'image/png');
   }
 
   document.getElementById('download-image-btn').addEventListener('click', exportScheduleAsImage);
