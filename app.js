@@ -700,6 +700,7 @@
         let counterCls = '';
         if (assignedCount === emp.desiredShifts) counterCls = 'met';
         else if (assignedCount > emp.desiredShifts) counterCls = 'over';
+        else if (assignedCount > 0 && assignedCount < emp.desiredShifts) counterCls = 'short';
 
         html += `<tr>`;
         html += `
@@ -756,6 +757,33 @@
 
     html += `</tbody>`;
     scheduleTable.innerHTML = html;
+
+    // Show shortfall alert if any employee has assigned shifts > 0 (or schedule exists) and couldn't reach desiredShifts
+    const totalAssigned = Object.keys(appData.schedule).length;
+    let alertEl = document.getElementById('schedule-shortfall-alert');
+    if (!alertEl) {
+      alertEl = document.createElement('div');
+      alertEl.id = 'schedule-shortfall-alert';
+      alertEl.className = 'schedule-alert';
+      mgrMatrixPanel.insertBefore(alertEl, mgrMatrixPanel.querySelector('.table-wrap'));
+    }
+
+    if (totalAssigned > 0) {
+      const shortfalls = appData.employees
+        .filter((e) => mgrRoleFilter === 'all' || e.role === mgrRoleFilter)
+        .map((e) => ({ name: e.name, got: getAssignedShiftCount(e.id), want: e.desiredShifts }))
+        .filter((x) => x.got < x.want);
+
+      if (shortfalls.length > 0) {
+        const list = shortfalls.map((x) => `${x.name} (${x.got}/${x.want})`).join(', ');
+        alertEl.textContent = `Δεν βγαίνουν όλα τα μεροκάματα μόνο με τη διαθεσιμότητα: ${list}. Μπορείς να πατήσεις σε οποιοδήποτε κελί (ακόμα και «Κλειστό») για αναγκαστική κάλυψη.`;
+        alertEl.hidden = false;
+      } else {
+        alertEl.hidden = true;
+      }
+    } else {
+      alertEl.hidden = true;
+    }
 
     scheduleTable.querySelectorAll('[data-cell-emp]').forEach((btn) => {
       btn.addEventListener('click', () => {
