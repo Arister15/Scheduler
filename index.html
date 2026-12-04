@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>ShiftFlow — Διαθεσιμότητα & Πρόγραμμα</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ShiftFlow">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Crect x='112' y='136' width='288' height='256' rx='36' fill='none' stroke='%2338bdf8' stroke-width='24'/%3E%3Cpath d='M112 216h288M184 96v64M328 96v64' stroke='%2338bdf8' stroke-width='24' stroke-linecap='round'/%3E%3Cpath d='M188 296l44 44 92-92' fill='none' stroke='%2334d399' stroke-width='28' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Login View -->
+    <section id="login-view" class="view active">
+      <div class="login-shell">
+        <div class="brand-header">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none">
+              <rect width="48" height="48" rx="14" fill="#0f172a"/>
+              <rect x="11" y="13" width="26" height="23" rx="4" stroke="#38bdf8" stroke-width="2.5"/>
+              <path d="M11 20h26M18 9v6M30 9v6" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M18 28l4 4 8-8" stroke="#34d399" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <h1>ShiftFlow</h1>
+          <p class="subtitle">Εβδομαδιαία διαθεσιμότητα &amp; πρόγραμμα καταστήματος</p>
+        </div>
+
+        <form id="login-form" class="card login-card" novalidate>
+          <div class="form-group">
+            <label for="login-input">Όνομα υπαλλήλου ή κωδικός</label>
+            <input
+              type="text"
+              id="login-input"
+              placeholder="π.χ. Άρης"
+              autocomplete="off"
+              autocapitalize="words"
+              required
+            >
+          </div>
+          <p id="login-error" class="error-text" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary btn-full">Είσοδος</button>
+
+          <div class="quick-access">
+            <span class="quick-label">Γρήγορη είσοδος (δοκιμή):</span>
+            <div class="quick-chips">
+              <button type="button" class="chip" data-quick-login="Άρης">Άρης (Bar)</button>
+              <button type="button" class="chip chip-dark" data-quick-login="8351">Manager (8351)</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Employee View -->
+    <section id="employee-view" class="view" hidden>
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="user-summary">
+            <div class="avatar" id="emp-avatar">Α</div>
+            <div>
+              <div class="user-title-row">
+                <h2 id="emp-name">Άρης</h2>
+                <span class="badge badge-role" id="emp-role">Bar</span>
+                <span class="badge" id="emp-insured" title="Ορίζεται από τη διεύθυνση">Ναυτολογημένος</span>
+              </div>
+              <p class="user-sub">Καταχώρηση εβδομαδιαίας διαθεσιμότητας</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="emp-logout-btn">Έξοδος</button>
+        </div>
+      </header>
+
+      <main class="container">
+        <div class="card shifts-card">
+          <div class="shifts-header">
+            <div>
+              <h3>Επιθυμητά μεροκάματα</h3>
+              <p class="muted">Πόσες ημέρες θέλεις να δουλέψεις αυτή την εβδομάδα;</p>
+            </div>
+            <div class="stepper" role="group" aria-label="Επιθυμητά μεροκάματα">
+              <button type="button" class="stepper-btn" id="shifts-minus" aria-label="Μείωση">−</button>
+              <span class="stepper-value" id="shifts-value">5</span>
+              <button type="button" class="stepper-btn" id="shifts-plus" aria-label="Αύξηση">+</button>
+            </div>
+          </div>
+          <div class="shift-pills" id="shift-pills"></div>
+        </div>
+
+        <div class="section-heading">
+          <h3>Διαθεσιμότητα ανά ημέρα</h3>
+          <span class="muted">Επίλεξε για κάθε ημέρα αν μπορείς ή δεν μπορείς</span>
+        </div>
+
+        <div id="days-list" class="days-list"></div>
+
+        <div class="sticky-save-bar">
+          <button type="button" class="btn btn-primary btn-full" id="save-availability-btn">
+            Αποθήκευση διαθεσιμότητας
+          </button>
+        </div>
+      </main>
+    </section>
+
+    <!-- Manager View -->
+    <section id="manager-view" class="view" hidden>
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="user-summary">
+            <div class="avatar avatar-manager">M</div>
+            <div>
+              <div class="user-title-row">
+                <h2>Πίνακας Manager</h2>
+                <span class="badge badge-manager">Διαχείριση</span>
+              </div>
+              <p class="user-sub">Προβολή διαθεσιμότητας &amp; οργάνωση προγράμματος</p>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="reset-demo-btn" title="Επαναφορά αρχικών δεδομένων">Επαναφορά Demo</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="mgr-logout-btn">Έξοδος</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="container container-wide">
+        <div class="manager-controls">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab active" data-mgr-tab="daily">Ανά Ημέρα &amp; Πόστο</button>
+            <button type="button" class="tab" data-mgr-tab="matrix">Εβδομαδιαίο Πρόγραμμα</button>
+          </div>
+
+          <div class="role-filters" id="role-filters">
+            <button type="button" class="filter-pill active" data-role="all">Όλα (15)</button>
+            <button type="button" class="filter-pill" data-role="bar">Bar (5)</button>
+            <button type="button" class="filter-pill" data-role="service">Service (5)</button>
+            <button type="button" class="filter-pill" data-role="ypodoxi">Υποδοχή (5)</button>
+          </div>
+        </div>
+
+        <!-- Tab 1: Daily Availability & Shift Assignment -->
+        <div id="mgr-daily-panel" class="mgr-panel">
+          <div class="day-selector" id="mgr-day-selector"></div>
+          <div id="mgr-daily-content" class="mgr-daily-content"></div>
+        </div>
+
+        <!-- Tab 2: Weekly Schedule Matrix -->
+        <div id="mgr-matrix-panel" class="mgr-panel" hidden>
+          <div class="matrix-toolbar">
+            <p class="muted">Κάνε κλικ σε οποιοδήποτε κελί για να αναθέσεις ή να επεξεργαστείς βάρδια.</p>
+            <div class="matrix-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="copy-schedule-btn">Αντιγραφή κειμένου</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="print-schedule-btn">Εκτύπωση</button>
+            </div>
+          </div>
+          <div class="table-wrap card">
+            <table class="schedule-table" id="schedule-table"></table>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- Shift Assignment Modal -->
+    <div id="shift-modal" class="modal-backdrop" hidden>
+      <div class="modal card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-header">
+          <div>
+            <h3 id="modal-title">Ανάθεση Βάρδιας</h3>
+            <p class="muted" id="modal-subtitle"></p>
+          </div>
+          <button type="button" class="icon-close" id="modal-close-btn" aria-label="Κλείσιμο">&times;</button>
+        </div>
+
+        <div id="modal-availability-banner" class="availability-banner"></div>
+
+        <form id="shift-modal-form" class="modal-body">
+          <div class="time-row">
+            <div class="form-group">
+              <label for="shift-from">Έναρξη</label>
+              <input type="time" id="shift-from" value="18:00" required>
+            </div>
+            <div class="form-group">
+              <label for="shift-to">Λήξη</label>
+              <input type="time" id="shift-to" value="02:00" required>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-danger-ghost" id="modal-remove-shift-btn">Αφαίρεση βάρδιας</button>
+            <div class="modal-footer-right">
+              <button type="button" class="btn btn-ghost" id="modal-cancel-btn">Ακύρωση</button>
+              <button type="submit" class="btn btn-primary">Αποθήκευση</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
