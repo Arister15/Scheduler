@@ -184,12 +184,20 @@
         <form id="shift-modal-form" class="modal-body">
           <div class="time-row">
             <div class="form-group">
-              <label for="shift-from">Έναρξη</label>
-              <select id="shift-from" required></select>
+              <label for="shift-from-h">Έναρξη</label>
+              <div class="dual-time">
+                <select id="shift-from-h" aria-label="Ώρα έναρξης"></select>
+                <span class="time-colon">:</span>
+                <select id="shift-from-m" aria-label="Λεπτά έναρξης"></select>
+              </div>
             </div>
             <div class="form-group">
-              <label for="shift-to">Λήξη</label>
-              <select id="shift-to" required></select>
+              <label for="shift-to-h">Λήξη</label>
+              <div class="dual-time">
+                <select id="shift-to-h" aria-label="Ώρα λήξης"></select>
+                <span class="time-colon">:</span>
+                <select id="shift-to-m" aria-label="Λεπτά λήξης"></select>
+              </div>
             </div>
           </div>
 

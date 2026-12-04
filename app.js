@@ -221,22 +221,17 @@
       .toUpperCase();
   }
 
-  const TIME_STEP_MIN = 15;
+  const TIME_STEP_MIN = 5;
+  const SHOP_HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1];
 
-  function buildTimeOptionsHtml(minStart, maxEnd, selectedVal) {
-    let html = '';
-    for (let m = minStart; m <= maxEnd; m += TIME_STEP_MIN) {
-      const val = fromShopMin(m);
-      html += `<option value="${val}"${val === selectedVal ? ' selected' : ''}>${val}</option>`;
-    }
-    return html;
+  function pad2(n) {
+    return String(n).padStart(2, '0');
   }
 
   function clampStartTime(val) {
     const m = toShopMin(val);
-    if (m < SHOP_OPEN_MIN) return fromShopMin(SHOP_OPEN_MIN);
-    if (m > SHOP_CLOSE_MIN - TIME_STEP_MIN) return fromShopMin(SHOP_CLOSE_MIN - TIME_STEP_MIN);
-    return fromShopMin(Math.round(m / TIME_STEP_MIN) * TIME_STEP_MIN);
+    const rounded = Math.round(m / TIME_STEP_MIN) * TIME_STEP_MIN;
+    return fromShopMin(Math.max(SHOP_OPEN_MIN, Math.min(SHOP_CLOSE_MIN - TIME_STEP_MIN, rounded)));
   }
 
   function clampEndTime(val, fromVal) {
@@ -245,6 +240,78 @@
     if (m <= fromM) return fromShopMin(SHOP_CLOSE_MIN);
     const rounded = Math.round(m / TIME_STEP_MIN) * TIME_STEP_MIN;
     return fromShopMin(Math.max(fromM + TIME_STEP_MIN, Math.min(SHOP_CLOSE_MIN, rounded)));
+  }
+
+  function getAllowedMinutesForHour(hourNum, minShopMin, maxShopMin) {
+    const mins = [];
+    for (let m = 0; m < 60; m += TIME_STEP_MIN) {
+      const shopMin = (hourNum < 6 ? hourNum + 24 : hourNum) * 60 + m;
+      if (shopMin >= minShopMin && shopMin <= maxShopMin) {
+        mins.push(m);
+      }
+    }
+    return mins;
+  }
+
+  function populateDualSelect(hourSel, minSel, minShopMin, maxShopMin, targetVal) {
+    const [rawH, rawM] = targetVal.split(':').map(Number);
+    const validHours = SHOP_HOURS.filter((h) => getAllowedMinutesForHour(h, minShopMin, maxShopMin).length > 0);
+    const selH = validHours.includes(rawH) ? rawH : validHours[0];
+    const validMins = getAllowedMinutesForHour(selH, minShopMin, maxShopMin);
+    const selM = validMins.includes(rawM) ? rawM : validMins[0];
+
+    hourSel.innerHTML = validHours
+      .map((h) => `<option value="${pad2(h)}"${h === selH ? ' selected' : ''}>${pad2(h)}</option>`)
+      .join('');
+    minSel.innerHTML = validMins
+      .map((m) => `<option value="${pad2(m)}"${m === selM ? ' selected' : ''}>${pad2(m)}</option>`)
+      .join('');
+
+    return `${pad2(selH)}:${pad2(selM)}`;
+  }
+
+  function wireDualTimePair(fromH, fromM, toH, toM, initialFrom, initialTo, onChange) {
+    let curFrom = clampStartTime(initialFrom);
+    let curTo = clampEndTime(initialTo, curFrom);
+
+    const syncAll = () => {
+      curFrom = populateDualSelect(fromH, fromM, SHOP_OPEN_MIN, SHOP_CLOSE_MIN - TIME_STEP_MIN, curFrom);
+      const fromMinTotal = toShopMin(curFrom);
+      curTo = clampEndTime(curTo, curFrom);
+      curTo = populateDualSelect(toH, toM, fromMinTotal + TIME_STEP_MIN, SHOP_CLOSE_MIN, curTo);
+      if (onChange) onChange(curFrom, curTo);
+    };
+
+    syncAll();
+
+    fromH.onchange = () => {
+      curFrom = `${fromH.value}:${fromM.value}`;
+      const allowed = getAllowedMinutesForHour(Number(fromH.value), SHOP_OPEN_MIN, SHOP_CLOSE_MIN - TIME_STEP_MIN);
+      if (!allowed.includes(Number(fromM.value))) {
+        curFrom = `${fromH.value}:${pad2(allowed[0])}`;
+      }
+      syncAll();
+    };
+
+    fromM.onchange = () => {
+      curFrom = `${fromH.value}:${fromM.value}`;
+      syncAll();
+    };
+
+    toH.onchange = () => {
+      const fromMinTotal = toShopMin(curFrom);
+      const allowed = getAllowedMinutesForHour(Number(toH.value), fromMinTotal + TIME_STEP_MIN, SHOP_CLOSE_MIN);
+      const pickedM = allowed.includes(Number(toM.value)) ? Number(toM.value) : allowed[0];
+      curTo = `${toH.value}:${pad2(pickedM)}`;
+      syncAll();
+    };
+
+    toM.onchange = () => {
+      curTo = `${toH.value}:${toM.value}`;
+      syncAll();
+    };
+
+    return () => ({ from: curFrom, to: curTo });
   }
 
   function formatShiftLabel(shift, separator = ' – ') {
@@ -360,10 +427,13 @@
   const modalSubtitle = document.getElementById('modal-subtitle');
   const modalAvailBanner = document.getElementById('modal-availability-banner');
   const shiftModalForm = document.getElementById('shift-modal-form');
-  const shiftFromInput = document.getElementById('shift-from');
-  const shiftToInput = document.getElementById('shift-to');
+  const shiftFromH = document.getElementById('shift-from-h');
+  const shiftFromM = document.getElementById('shift-from-m');
+  const shiftToH = document.getElementById('shift-to-h');
+  const shiftToM = document.getElementById('shift-to-m');
   const shiftUncertainInput = document.getElementById('shift-uncertain');
   const modalRemoveBtn = document.getElementById('modal-remove-shift-btn');
+  let getModalTimes = () => ({ from: '17:00', to: '01:00' });
 
   const toastEl = document.getElementById('toast');
   let toastTimer = null;
@@ -528,28 +598,29 @@
               </button>
             </div>
           </div>
-          ${!isAllDay ? (() => {
-            const safeFrom = clampStartTime(av.from);
-            const safeTo = clampEndTime(av.to, safeFrom);
-            av.from = safeFrom;
-            av.to = safeTo;
-            const fromM = toShopMin(safeFrom);
-            return `
-              <div class="time-range-box">
-                <span class="time-range-label">${isCan ? 'Μπορώ:' : 'Δεν μπορώ:'}</span>
-                <div class="time-inputs">
-                  <div class="time-field">
-                    <span class="time-field-label">Από</span>
-                    <select class="time-from">${buildTimeOptionsHtml(SHOP_OPEN_MIN, SHOP_CLOSE_MIN - TIME_STEP_MIN, safeFrom)}</select>
+          ${!isAllDay ? `
+            <div class="time-range-box">
+              <span class="time-range-label">${isCan ? 'Μπορώ:' : 'Δεν μπορώ:'}</span>
+              <div class="time-inputs">
+                <div class="time-field">
+                  <span class="time-field-label">Από</span>
+                  <div class="dual-time">
+                    <select class="time-from-h" aria-label="Ώρα έναρξης"></select>
+                    <span class="time-colon">:</span>
+                    <select class="time-from-m" aria-label="Λεπτά έναρξης"></select>
                   </div>
-                  <div class="time-field">
-                    <span class="time-field-label">Έως</span>
-                    <select class="time-to">${buildTimeOptionsHtml(fromM + TIME_STEP_MIN, SHOP_CLOSE_MIN, safeTo)}</select>
+                </div>
+                <div class="time-field">
+                  <span class="time-field-label">Έως</span>
+                  <div class="dual-time">
+                    <select class="time-to-h" aria-label="Ώρα λήξης"></select>
+                    <span class="time-colon">:</span>
+                    <select class="time-to-m" aria-label="Λεπτά λήξης"></select>
                   </div>
                 </div>
               </div>
-            `;
-          })() : ''}
+            </div>
+          ` : ''}
         </div>
       `;
 
@@ -577,16 +648,15 @@
         renderDaysList();
       });
 
-      const fromSelect = card.querySelector('.time-from');
-      const toSelect = card.querySelector('.time-to');
-      if (fromSelect && toSelect) {
-        fromSelect.addEventListener('change', (e) => {
-          av.from = e.target.value;
-          av.to = clampEndTime(av.to, av.from);
-          const fromM = toShopMin(av.from);
-          toSelect.innerHTML = buildTimeOptionsHtml(fromM + TIME_STEP_MIN, SHOP_CLOSE_MIN, av.to);
+      const fromH = card.querySelector('.time-from-h');
+      const fromM = card.querySelector('.time-from-m');
+      const toH = card.querySelector('.time-to-h');
+      const toM = card.querySelector('.time-to-m');
+      if (fromH && fromM && toH && toM) {
+        wireDualTimePair(fromH, fromM, toH, toM, av.from, av.to, (newFrom, newTo) => {
+          av.from = newFrom;
+          av.to = newTo;
         });
-        toSelect.addEventListener('change', (e) => { av.to = e.target.value; });
       }
 
       daysListEl.appendChild(card);
@@ -961,17 +1031,17 @@
       modalRemoveBtn.hidden = true;
     }
 
-    shiftFromInput.innerHTML = buildTimeOptionsHtml(SHOP_OPEN_MIN, SHOP_CLOSE_MIN - TIME_STEP_MIN, initialFrom);
-    shiftToInput.innerHTML = buildTimeOptionsHtml(toShopMin(initialFrom) + TIME_STEP_MIN, SHOP_CLOSE_MIN, initialTo);
+    getModalTimes = wireDualTimePair(
+      shiftFromH,
+      shiftFromM,
+      shiftToH,
+      shiftToM,
+      initialFrom,
+      initialTo
+    );
 
     shiftModal.hidden = false;
   }
-
-  shiftFromInput.addEventListener('change', () => {
-    const newFrom = shiftFromInput.value;
-    const newTo = clampEndTime(shiftToInput.value, newFrom);
-    shiftToInput.innerHTML = buildTimeOptionsHtml(toShopMin(newFrom) + TIME_STEP_MIN, SHOP_CLOSE_MIN, newTo);
-  });
 
   function closeShiftModal() {
     shiftModal.hidden = true;
@@ -989,9 +1059,10 @@
     if (!modalTarget) return;
     const { empId, dayId } = modalTarget;
     if (!appData.schedule[empId]) appData.schedule[empId] = {};
+    const { from, to } = getModalTimes();
     appData.schedule[empId][dayId] = {
-      from: shiftFromInput.value,
-      to: shiftToInput.value,
+      from,
+      to,
       uncertain: shiftUncertainInput.checked
     };
     saveData(appData);
