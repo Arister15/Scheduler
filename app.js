@@ -462,6 +462,12 @@
     };
   }
 
+  function formatEventSummary(ev) {
+    const typeLbl = ev.type === 'party' ? 'Party' : 'Privé';
+    const pplLbl = ev.type === 'prive' && ev.ppl ? `${ev.ppl}ppl` : '';
+    return [typeLbl, ev.title || '', pplLbl].filter(Boolean).join(' ');
+  }
+
   function formatShiftLabel(shift, separator = ' – ') {
     return `${shift.from}${separator}${shift.to}${shift.uncertain ? ' ?' : ''}`;
   }
@@ -622,6 +628,8 @@
   const eventToH = document.getElementById('event-to-h');
   const eventToM = document.getElementById('event-to-m');
   const eventTitleInput = document.getElementById('event-title-input');
+  const eventPplGroup = document.getElementById('event-ppl-group');
+  const eventPplInput = document.getElementById('event-ppl-input');
   const eventModalRemoveBtn = document.getElementById('event-modal-remove-btn');
   let eventModalDayId = null;
   let eventModalType = 'prive';
@@ -1116,12 +1124,10 @@
       DAYS.forEach((d) => {
         const ev = appData.events?.[d.id];
         if (ev) {
-          const typeLbl = ev.type === 'party' ? 'Party' : 'Privé';
-          const titleLbl = ev.title ? ` ${ev.title}` : '';
           html += `
             <td class="day-cell">
               <button type="button" class="event-cell-pill" data-event-day="${d.id}">
-                <span>${typeLbl}${titleLbl}</span>
+                <span>${formatEventSummary(ev)}</span>
                 <span>${ev.from}–${ev.to}</span>
               </button>
             </td>
@@ -1424,6 +1430,7 @@
     eventModalForm.querySelectorAll('[data-event-type]').forEach((btn) => {
       btn.classList.toggle('active-event', btn.getAttribute('data-event-type') === type);
     });
+    eventPplGroup.hidden = type !== 'prive';
   }
 
   eventModalForm.querySelectorAll('[data-event-type]').forEach((btn) => {
@@ -1446,11 +1453,13 @@
     if (existing) {
       setEventTypeUI(existing.type || 'prive');
       eventTitleInput.value = existing.title || '';
+      eventPplInput.value = existing.ppl || '';
       eventModalRemoveBtn.hidden = false;
       eventTimeCtrl = wireDualTimePair(eventFromH, eventFromM, eventToH, eventToM, existing.from, existing.to);
     } else {
       setEventTypeUI('prive');
       eventTitleInput.value = '';
+      eventPplInput.value = '';
       eventModalRemoveBtn.hidden = true;
       eventTimeCtrl = wireDualTimePair(eventFromH, eventFromM, eventToH, eventToM, defaultFrom, defaultTo);
     }
@@ -1478,7 +1487,8 @@
       type: eventModalType,
       from,
       to,
-      title: eventTitleInput.value.trim()
+      title: eventTitleInput.value.trim(),
+      ppl: eventModalType === 'prive' ? eventPplInput.value.trim() : ''
     };
     saveData(appData);
     closeEventModal();
@@ -1504,9 +1514,7 @@
     const dayBlocks = DAYS.map((day) => {
       const dayUpper = toGreekUpper(day.label);
       const ev = appData.events?.[day.id];
-      const evLabel = ev
-        ? `${ev.type === 'party' ? 'Party' : 'Privé'}${ev.title ? ` ${ev.title}` : ''} ${ev.from} - ${ev.to}`
-        : '';
+      const evLabel = ev ? `${formatEventSummary(ev)} ${ev.from} - ${ev.to}` : '';
 
       const byStartTime = new Map();
 
@@ -1587,18 +1595,15 @@
     const groupH = 34;
     const rowH = 48;
 
-    const dayEvents = DAYS
-      .map((d) => ({ day: d, ev: appData.events?.[d.id] }))
-      .filter((x) => Boolean(x.ev));
+    const hasAnyEvent = DAYS.some((d) => Boolean(appData.events?.[d.id]));
+    const eventsRowH = hasAnyEvent ? 44 : 0;
 
-    let totalRowsH = titleH + headerH;
+    let totalRowsH = titleH + headerH + eventsRowH;
     rolesToShow.forEach((role) => {
       const emps = appData.employees.filter((e) => e.role === role.id);
       totalRowsH += groupH + emps.length * rowH;
     });
-    const eventsBarGap = dayEvents.length > 0 ? 14 : 0;
-    const eventsBarH = dayEvents.length > 0 ? 44 : 0;
-    const canvasH = totalRowsH + eventsBarGap + eventsBarH + padY * 2;
+    const canvasH = totalRowsH + padY * 2;
 
     const scale = 2;
     const canvas = document.createElement('canvas');
@@ -1638,6 +1643,45 @@
       ctx.fillText(d.label, cx, y + headerH / 2);
     });
     y += headerH;
+
+    // Events Row inside table (matching Manager UI)
+    if (hasAnyEvent) {
+      ctx.fillStyle = '#18141f';
+      ctx.fillRect(padX, y, tableW, eventsRowH);
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.25)';
+      ctx.beginPath();
+      ctx.moveTo(padX, y + eventsRowH);
+      ctx.lineTo(padX + tableW, y + eventsRowH);
+      ctx.stroke();
+
+      ctx.fillStyle = '#c084fc';
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('EVENTS', padX + 14, y + eventsRowH / 2);
+
+      DAYS.forEach((day, dIdx) => {
+        const cellX = padX + nameColW + dIdx * dayColW;
+        const ev = appData.events?.[day.id];
+        if (!ev) return;
+
+        drawRoundedRect(ctx, cellX + 8, y + 6, dayColW - 16, eventsRowH - 12, 7);
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.45)';
+        ctx.stroke();
+
+        ctx.fillStyle = '#f3e8ff';
+        ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(formatEventSummary(ev), cellX + dayColW / 2, y + 16, dayColW - 22);
+
+        ctx.fillStyle = '#d8b4fe';
+        ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillText(`${ev.from}–${ev.to}`, cellX + dayColW / 2, y + 30, dayColW - 22);
+      });
+
+      y += eventsRowH;
+    }
 
     // Groups & Employee Rows
     rolesToShow.forEach((role) => {
@@ -1700,36 +1744,6 @@
         y += rowH;
       });
     });
-
-    if (dayEvents.length > 0) {
-      y += eventsBarGap;
-      drawRoundedRect(ctx, padX, y, tableW, eventsBarH, 10);
-      ctx.fillStyle = '#1b1426';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(192, 132, 252, 0.42)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      // Badge label
-      drawRoundedRect(ctx, padX + 10, y + 10, 76, 24, 6);
-      ctx.fillStyle = 'rgba(168, 85, 247, 0.25)';
-      ctx.fill();
-      ctx.fillStyle = '#e9d5ff';
-      ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('EVENTS', padX + 48, y + eventsBarH / 2);
-
-      const eventsText = dayEvents.map(({ day, ev }) => {
-        const typeLbl = ev.type === 'party' ? 'Party' : 'Privé';
-        const titleLbl = ev.title ? ` ${ev.title}` : '';
-        return `${day.label}: ${typeLbl}${titleLbl} (${ev.from}–${ev.to})`;
-      }).join('   •   ');
-
-      ctx.fillStyle = '#f3e8ff';
-      ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(eventsText, padX + 100, y + eventsBarH / 2, tableW - 114);
-    }
 
     canvas.toBlob((blob) => {
       if (!blob) {

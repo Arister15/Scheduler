@@ -296,6 +296,7 @@ h3 { font-size: 0.98rem; font-weight: 600; color: var(--text); }
 }
 
 input[type="text"],
+input[type="number"],
 input[type="time"],
 input[type="date"],
 select {
@@ -325,11 +326,13 @@ select {
   cursor: pointer;
 }
 
-input[type="text"]::placeholder {
+input[type="text"]::placeholder,
+input[type="number"]::placeholder {
   color: #5a5a66;
 }
 
 input[type="text"]:focus,
+input[type="number"]:focus,
 input[type="time"]:focus,
 input[type="date"]:focus,
 select:focus {

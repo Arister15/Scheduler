@@ -332,9 +332,14 @@
             </div>
           </div>
 
-          <div class="form-group" style="margin-bottom: 18px;">
+          <div class="form-group" style="margin-bottom: 14px;">
             <label for="event-title-input">Τίτλος (προαιρετικό)</label>
-            <input type="text" id="event-title-input" placeholder="π.χ. 50ppl, Birthday..." maxlength="40">
+            <input type="text" id="event-title-input" placeholder="π.χ. Birthday, Special..." maxlength="40">
+          </div>
+
+          <div class="form-group" id="event-ppl-group" style="margin-bottom: 18px;">
+            <label for="event-ppl-input">ppl</label>
+            <input type="number" id="event-ppl-input" inputmode="numeric" pattern="[0-9]*" min="1" max="999" placeholder="π.χ. 50">
           </div>
 
           <div class="modal-footer">
