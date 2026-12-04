@@ -258,6 +258,7 @@ h3 { font-size: 0.98rem; font-weight: 600; color: var(--text); }
   width: 60px;
   height: 60px;
   margin: 0 auto 14px;
+  cursor: pointer;
 }
 .brand-logo svg {
   width: 100%;
@@ -296,6 +297,7 @@ h3 { font-size: 0.98rem; font-weight: 600; color: var(--text); }
 }
 
 input[type="text"],
+input[type="password"],
 input[type="number"],
 input[type="time"],
 input[type="date"],
@@ -337,11 +339,13 @@ select::-ms-expand {
 }
 
 input[type="text"]::placeholder,
+input[type="password"]::placeholder,
 input[type="number"]::placeholder {
   color: #5a5a66;
 }
 
 input[type="text"]:focus,
+input[type="password"]:focus,
 input[type="number"]:focus,
 input[type="time"]:focus,
 input[type="date"]:focus,
@@ -1554,6 +1558,130 @@ select:focus {
   text-align: center;
   color: var(--text-muted);
   font-size: 0.88rem;
+}
+
+/* Staff Management (Προσωπικό) */
+.staff-add-card {
+  margin-bottom: 18px;
+}
+
+.staff-add-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 0.8fr;
+  gap: 10px;
+}
+
+.staff-mgr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.staff-role-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.staff-role-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent-strong);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0 2px;
+}
+
+.staff-mgr-card {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.staff-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.staff-card-controls {
+  display: grid;
+  grid-template-columns: 1fr 86px auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.staff-card-controls select,
+.staff-card-controls input {
+  height: 38px;
+  padding: 6px 10px;
+  font-size: 0.88rem;
+}
+
+.staff-card-controls select {
+  padding-right: 26px;
+  background-position: right 8px center;
+}
+
+.staff-pin-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.staff-pin-wrap span {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.staff-pin-input {
+  width: 54px !important;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.staff-insured-btn {
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.staff-insured-btn.active {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: var(--success-border);
+}
+
+#login-pin-input,
+#manager-pin-input {
+  text-align: center;
+  font-size: 1.25rem;
+  letter-spacing: 0.35em;
+  font-weight: 700;
+}
+
+@media (max-width: 520px) {
+  .staff-add-grid {
+    grid-template-columns: 1fr;
+  }
+  .staff-card-controls {
+    grid-template-columns: 1fr auto;
+  }
+  .staff-insured-btn {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Modal */

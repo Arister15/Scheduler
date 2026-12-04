@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shiftflow-cache-v28';
+const CACHE_NAME = 'shiftflow-cache-v29';
 const PRECACHE_URLS = [
   './',
   './index.html',

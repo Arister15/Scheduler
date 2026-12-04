@@ -20,7 +20,7 @@
     <section id="login-view" class="view active">
       <div class="login-shell">
         <div class="brand-header">
-          <div class="brand-logo" aria-hidden="true">
+          <div class="brand-logo" id="brand-logo-btn" aria-hidden="true">
             <svg viewBox="0 0 48 48" fill="none">
               <rect width="48" height="48" rx="14" fill="#14141a" stroke="rgba(212,163,115,0.35)" stroke-width="1.5"/>
               <rect x="11" y="13" width="26" height="23" rx="4" stroke="#d4a373" stroke-width="2.2"/>
@@ -34,26 +34,24 @@
 
         <form id="login-form" class="card login-card" novalidate>
           <div class="form-group">
-            <label for="login-input">Όνομα υπαλλήλου ή κωδικός</label>
+            <label for="login-emp-select">Επιλογή ονόματος</label>
+            <select id="login-emp-select" required></select>
+          </div>
+          <div class="form-group">
+            <label for="login-pin-input">PIN (2 ψηφία)</label>
             <input
-              type="text"
-              id="login-input"
-              placeholder="π.χ. Άρης"
+              type="password"
+              id="login-pin-input"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              maxlength="2"
+              placeholder="••"
               autocomplete="off"
-              autocapitalize="words"
               required
             >
           </div>
           <p id="login-error" class="error-text" role="alert" hidden></p>
           <button type="submit" class="btn btn-primary btn-full">Είσοδος</button>
-
-          <div class="quick-access">
-            <span class="quick-label">Γρήγορη είσοδος (δοκιμή):</span>
-            <div class="quick-chips">
-              <button type="button" class="chip" data-quick-login="Άρης">Άρης (Bar)</button>
-              <button type="button" class="chip chip-dark" data-quick-login="8351">Manager (8351)</button>
-            </div>
-          </div>
         </form>
       </div>
     </section>
@@ -211,6 +209,19 @@
               <button type="submit" class="btn btn-primary btn-full">Αποθήκευση ρυθμίσεων</button>
             </form>
 
+            <div class="card settings-card longterm-entry-card" id="open-staff-btn" role="button" tabindex="0">
+              <div class="longterm-entry-row">
+                <div>
+                  <h3>Προσωπικό</h3>
+                  <p class="muted">Διαχείριση υπαλλήλων, πόστων, ναυτολόγησης &amp; PIN</p>
+                </div>
+                <div class="longterm-entry-right">
+                  <span class="badge badge-role" id="mgr-staff-count">12</span>
+                  <span class="chevron" aria-hidden="true">›</span>
+                </div>
+              </div>
+            </div>
+
             <div class="card settings-card longterm-entry-card" id="open-longterm-btn" role="button" tabindex="0">
               <div class="longterm-entry-row">
                 <div>
@@ -239,6 +250,42 @@
               <h3>Μακροχρόνια</h3>
             </div>
             <div id="mgr-longterm-list" class="longterm-mgr-list"></div>
+          </div>
+
+          <div id="mgr-staff-panel" class="longterm-mgr-panel" hidden>
+            <div class="longterm-mgr-header">
+              <button type="button" class="btn btn-ghost btn-sm" id="close-staff-btn">‹ Πίσω</button>
+              <h3>Προσωπικό</h3>
+            </div>
+
+            <form id="staff-add-form" class="card settings-card staff-add-card">
+              <h3>+ Προσθήκη υπαλλήλου</h3>
+              <div class="staff-add-grid">
+                <div class="form-group">
+                  <label for="staff-new-name">Όνομα</label>
+                  <input type="text" id="staff-new-name" placeholder="π.χ. Νίκος" maxlength="30" required>
+                </div>
+                <div class="form-group">
+                  <label for="staff-new-role">Πόστο</label>
+                  <select id="staff-new-role">
+                    <option value="bar">Bar</option>
+                    <option value="service">Service</option>
+                    <option value="ypodoxi">Υποδοχή</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="staff-new-pin">PIN (2 ψηφία)</label>
+                  <input type="text" id="staff-new-pin" inputmode="numeric" pattern="[0-9]{2}" maxlength="2" placeholder="π.χ. 45" required>
+                </div>
+              </div>
+              <label class="checkbox-row" id="staff-new-insured-row" for="staff-new-insured" style="margin-bottom: 0;">
+                <input type="checkbox" id="staff-new-insured">
+                <span>Ναυτολογημένος</span>
+              </label>
+              <button type="submit" class="btn btn-primary btn-full">Προσθήκη</button>
+            </form>
+
+            <div id="mgr-staff-list" class="staff-mgr-list"></div>
           </div>
         </div>
       </main>
@@ -355,10 +402,50 @@
       </div>
     </div>
 
+    <!-- Manager PIN Modal (Double-tap Logo) -->
+    <div id="manager-pin-modal" class="modal-backdrop" hidden>
+      <div class="modal card" role="dialog" aria-modal="true" aria-labelledby="mgr-pin-title">
+        <div class="modal-header">
+          <div>
+            <h3 id="mgr-pin-title">Είσοδος Manager</h3>
+            <p class="muted">Εισάγετε το 4-ψήφιο PIN διαχείρισης</p>
+          </div>
+          <button type="button" class="icon-close" id="mgr-pin-close-btn" aria-label="Κλείσιμο">&times;</button>
+        </div>
+
+        <form id="manager-pin-form" class="modal-body" novalidate>
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label for="manager-pin-input">PIN (4 ψηφία)</label>
+            <input
+              type="password"
+              id="manager-pin-input"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              maxlength="4"
+              placeholder="••••"
+              autocomplete="off"
+              required
+            >
+          </div>
+          <p id="mgr-pin-error" class="error-text" style="margin-bottom: 12px;" role="alert" hidden></p>
+          <div class="modal-footer">
+            <div></div>
+            <div class="modal-footer-right">
+              <button type="button" class="btn btn-ghost" id="mgr-pin-cancel-btn">Ακύρωση</button>
+              <button type="submit" class="btn btn-primary">Είσοδος</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </div>
 
+  <!-- Firebase Compat SDK (Firestore Real-time Sync) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

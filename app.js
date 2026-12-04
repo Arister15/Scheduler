@@ -1,9 +1,26 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'shiftflow_data_v4';
+  const STORAGE_KEY = 'shiftflow_data_v5';
   const MANAGER_CODE = '8351';
   const DEFAULT_SETTINGS = { openTime: '09:30', closeTime: '01:00' };
+
+  // Firebase Configuration: συμπλήρωσε τα στοιχεία από Firebase Console -> Project Settings -> Web App
+  const FIREBASE_CONFIG = {
+    apiKey: '',
+    authDomain: '',
+    projectId: '',
+    storageBucket: '',
+    messagingSenderId: '',
+    appId: ''
+  };
+
+  let db = null;
+  let firebaseReady = false;
+
+  function isFirebaseConfigured() {
+    return Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId && typeof firebase !== 'undefined');
+  }
 
   const DAYS = [
     { id: 'mon', label: 'Δευτέρα', short: 'Δευ' },
@@ -84,6 +101,7 @@
         name: 'Άρης',
         role: 'bar',
         insured: true,
+        pin: '11',
         desiredShifts: 5,
         availability: {
           mon: { mode: 'available_all', from: '09:30', to: '01:00' },
@@ -96,120 +114,107 @@
         }
       },
       {
-        id: 'bar_2',
-        name: 'Νίκος',
+        id: 'bar_giannis',
+        name: 'Γιάννης',
         role: 'bar',
-        insured: true,
+        insured: false,
+        pin: '12',
         desiredShifts: 4,
         availability: randomWeek(1)
       },
       {
-        id: 'bar_3',
-        name: 'Γιάννης',
+        id: 'bar_kostas',
+        name: 'Κώστας',
         role: 'bar',
-        insured: false,
-        desiredShifts: 3,
+        insured: true,
+        pin: '13',
+        desiredShifts: 5,
         availability: randomWeek(2)
       },
       {
-        id: 'bar_4',
-        name: 'Μάριος',
+        id: 'bar_vaggelis',
+        name: 'Βαγγέλης',
         role: 'bar',
         insured: true,
-        desiredShifts: 5,
+        pin: '14',
+        desiredShifts: 4,
         availability: randomWeek(3)
       },
       {
-        id: 'bar_5',
-        name: 'Κώστας',
+        id: 'bar_katerina',
+        name: 'Κατερίνα',
         role: 'bar',
         insured: false,
+        pin: '15',
         desiredShifts: 4,
         availability: randomWeek(4)
       },
 
-      // Service (5)
+      // Service (3)
       {
-        id: 'srv_1',
-        name: 'Ελένη',
+        id: 'srv_foteini',
+        name: 'Φωτεινή',
         role: 'service',
         insured: true,
+        pin: '21',
         desiredShifts: 5,
         availability: randomWeek(5)
       },
       {
-        id: 'srv_2',
-        name: 'Σοφία',
+        id: 'srv_maria',
+        name: 'Μαρία',
         role: 'service',
         insured: true,
+        pin: '22',
         desiredShifts: 4,
         availability: randomWeek(6)
       },
       {
-        id: 'srv_3',
-        name: 'Δημήτρης',
+        id: 'srv_theofilos',
+        name: 'Θεόφιλος',
         role: 'service',
         insured: false,
-        desiredShifts: 3,
+        pin: '23',
+        desiredShifts: 4,
         availability: randomWeek(7)
       },
+
+      // Υποδοχή (4) — δεν ναυτολογείται
       {
-        id: 'srv_4',
-        name: 'Κατερίνα',
-        role: 'service',
-        insured: true,
+        id: 'ypo_kaba',
+        name: 'Kaba',
+        role: 'ypodoxi',
+        insured: false,
+        pin: '31',
         desiredShifts: 4,
         availability: randomWeek(8)
       },
       {
-        id: 'srv_5',
-        name: 'Πέτρος',
-        role: 'service',
-        insured: false,
-        desiredShifts: 5,
-        availability: randomWeek(9)
-      },
-
-      // Υποδοχή (5) — δεν ναυτολογείται
-      {
-        id: 'ypo_1',
-        name: 'Μαρία',
+        id: 'ypo_faith',
+        name: 'Faith',
         role: 'ypodoxi',
         insured: false,
-        desiredShifts: 5,
+        pin: '32',
+        desiredShifts: 4,
+        availability: randomWeek(9)
+      },
+      {
+        id: 'ypo_rafa',
+        name: 'Ράφα',
+        role: 'ypodoxi',
+        insured: false,
+        pin: '33',
+        desiredShifts: 3,
         availability: randomWeek(10)
       },
       {
-        id: 'ypo_2',
-        name: 'Άννα',
+        id: 'ypo_evaggelia',
+        name: 'Ευαγγελία',
         role: 'ypodoxi',
         insured: false,
+        pin: '34',
         desiredShifts: 4,
         availability: randomWeek(11)
-      },
-      {
-        id: 'ypo_3',
-        name: 'Χριστίνα',
-        role: 'ypodoxi',
-        insured: false,
-        desiredShifts: 3,
-        availability: randomWeek(12)
-      },
-      {
-        id: 'ypo_4',
-        name: 'Βασιλική',
-        role: 'ypodoxi',
-        insured: false,
-        desiredShifts: 4,
-        availability: randomWeek(13)
-      },
-      {
-        id: 'ypo_5',
-        name: 'Ειρήνη',
-        role: 'ypodoxi',
-        insured: false,
-        desiredShifts: 3,
-        availability: randomWeek(14)
       }
     ];
 
@@ -223,14 +228,14 @@
       longTermRequests: [
         {
           id: 'lt_demo_1',
-          empId: 'bar_2',
+          empId: 'bar_kostas',
           fromDate: addDaysISO(today, 10),
           toDate: addDaysISO(today, 12),
           note: 'Ταξίδι'
         },
         {
           id: 'lt_demo_2',
-          empId: 'srv_1',
+          empId: 'srv_foteini',
           fromDate: addDaysISO(today, 21),
           toDate: addDaysISO(today, 21),
           note: 'Προσωπική υποχρέωση'
@@ -263,6 +268,10 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.employees) && parsed.schedule) {
+          parsed.employees = parsed.employees.map((e, idx) => ({
+            ...e,
+            pin: e.pin || String(10 + idx).slice(-2)
+          }));
           if (!parsed.settings || !parsed.settings.openTime || !parsed.settings.closeTime) {
             parsed.settings = { ...DEFAULT_SETTINGS };
           }
@@ -625,8 +634,15 @@
   const managerView = document.getElementById('manager-view');
 
   const loginForm = document.getElementById('login-form');
-  const loginInput = document.getElementById('login-input');
+  const loginEmpSelect = document.getElementById('login-emp-select');
+  const loginPinInput = document.getElementById('login-pin-input');
   const loginError = document.getElementById('login-error');
+  const brandLogoBtn = document.getElementById('brand-logo-btn');
+
+  const managerPinModal = document.getElementById('manager-pin-modal');
+  const managerPinForm = document.getElementById('manager-pin-form');
+  const managerPinInput = document.getElementById('manager-pin-input');
+  const mgrPinError = document.getElementById('mgr-pin-error');
 
   const empAvatar = document.getElementById('emp-avatar');
   const empName = document.getElementById('emp-name');
@@ -658,7 +674,16 @@
   const mgrLongtermPanel = document.getElementById('mgr-longterm-panel');
   const mgrLongtermList = document.getElementById('mgr-longterm-list');
   const mgrLongtermCount = document.getElementById('mgr-longterm-count');
-  let mgrSettingsSubView = 'main'; // 'main' | 'longterm'
+  const mgrStaffPanel = document.getElementById('mgr-staff-panel');
+  const mgrStaffList = document.getElementById('mgr-staff-list');
+  const mgrStaffCount = document.getElementById('mgr-staff-count');
+  const staffAddForm = document.getElementById('staff-add-form');
+  const staffNewName = document.getElementById('staff-new-name');
+  const staffNewRole = document.getElementById('staff-new-role');
+  const staffNewPin = document.getElementById('staff-new-pin');
+  const staffNewInsured = document.getElementById('staff-new-insured');
+  const staffNewInsuredRow = document.getElementById('staff-new-insured-row');
+  let mgrSettingsSubView = 'main'; // 'main' | 'longterm' | 'staff'
 
   const shiftModal = document.getElementById('shift-modal');
   const modalTitle = document.getElementById('modal-title');
@@ -737,29 +762,56 @@
     }
   }, { passive: false });
 
-  // Login Logic
-  function attemptLogin(rawInput) {
-    const cleaned = rawInput.trim();
-    loginError.hidden = true;
+  // Login Logic (Dropdown + 2-digit PIN, Double-tap Logo for Manager)
+  function renderLoginEmployeeOptions() {
+    const prevVal = loginEmpSelect.value;
+    let html = '<option value="" disabled selected>Επίλεξε το όνομά σου...</option>';
+    ROLES.forEach((role) => {
+      const emps = appData.employees.filter((e) => e.role === role.id);
+      if (emps.length === 0) return;
+      html += `<optgroup label="${role.label}">`;
+      emps.forEach((emp) => {
+        html += `<option value="${escapeHtml(emp.id)}">${escapeHtml(emp.name)}</option>`;
+      });
+      html += '</optgroup>';
+    });
+    loginEmpSelect.innerHTML = html;
+    if (prevVal && appData.employees.some((e) => e.id === prevVal)) {
+      loginEmpSelect.value = prevVal;
+    }
+  }
 
-    if (!cleaned) {
-      loginError.textContent = 'Παρακαλώ πληκτρολόγησε το όνομά σου ή τον κωδικό.';
+  renderLoginEmployeeOptions();
+
+  loginPinInput.addEventListener('input', () => {
+    loginPinInput.value = loginPinInput.value.replace(/\D/g, '').slice(0, 2);
+  });
+
+  managerPinInput.addEventListener('input', () => {
+    managerPinInput.value = managerPinInput.value.replace(/\D/g, '').slice(0, 4);
+  });
+
+  loginForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    loginError.hidden = true;
+    const empId = loginEmpSelect.value;
+    const pin = loginPinInput.value.trim();
+
+    if (!empId) {
+      loginError.textContent = 'Επίλεξε το όνομά σου από τη λίστα.';
       loginError.hidden = false;
       return;
     }
 
-    if (cleaned === MANAGER_CODE) {
-      currentUserId = 'MANAGER';
-      renderManagerView();
-      switchView('manager');
+    const emp = appData.employees.find((x) => x.id === empId);
+    if (!emp) {
+      loginError.textContent = 'Ο υπάλληλος δεν βρέθηκε.';
+      loginError.hidden = false;
       return;
     }
 
-    const norm = normalizeGreek(cleaned);
-    const emp = appData.employees.find((e) => normalizeGreek(e.name) === norm);
-
-    if (!emp) {
-      loginError.textContent = 'Δεν βρέθηκε υπάλληλος με αυτό το όνομα. Δοκίμασε «Άρης» ή «8351».';
+    if (pin.length !== 2 || pin !== String(emp.pin || '')) {
+      loginError.textContent = 'Λάθος 2-ψήφιο PIN.';
       loginError.hidden = false;
       return;
     }
@@ -769,26 +821,64 @@
     draftAvailability = JSON.parse(JSON.stringify(emp.availability));
     renderEmployeeView(emp);
     switchView('employee');
-  }
-
-  loginForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    attemptLogin(loginInput.value);
   });
 
-  document.querySelectorAll('[data-quick-login]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const val = btn.getAttribute('data-quick-login');
-      loginInput.value = val;
-      attemptLogin(val);
-    });
+  // Secret Double-Tap on Logo -> Manager 4-digit PIN Modal
+  function openManagerPinModal() {
+    managerPinInput.value = '';
+    mgrPinError.hidden = true;
+    managerPinModal.hidden = false;
+    setTimeout(() => managerPinInput.focus(), 60);
+  }
+
+  function closeManagerPinModal() {
+    managerPinModal.hidden = true;
+    managerPinInput.value = '';
+    mgrPinError.hidden = true;
+  }
+
+  let lastLogoTap = 0;
+  brandLogoBtn.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - lastLogoTap > 0 && now - lastLogoTap < 360) {
+      e.preventDefault();
+      lastLogoTap = 0;
+      openManagerPinModal();
+    } else {
+      lastLogoTap = now;
+    }
+  }, { passive: false });
+
+  brandLogoBtn.addEventListener('dblclick', () => {
+    openManagerPinModal();
+  });
+
+  document.getElementById('mgr-pin-close-btn').addEventListener('click', closeManagerPinModal);
+  document.getElementById('mgr-pin-cancel-btn').addEventListener('click', closeManagerPinModal);
+  managerPinModal.addEventListener('click', (e) => {
+    if (e.target === managerPinModal) closeManagerPinModal();
+  });
+
+  managerPinForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const entered = managerPinInput.value.trim();
+    if (entered !== MANAGER_CODE) {
+      mgrPinError.textContent = 'Λάθος κωδικός Manager.';
+      mgrPinError.hidden = false;
+      return;
+    }
+    closeManagerPinModal();
+    currentUserId = 'MANAGER';
+    renderManagerView();
+    switchView('manager');
   });
 
   // Logout
   function logout() {
     currentUserId = null;
-    loginInput.value = '';
+    loginPinInput.value = '';
     loginError.hidden = true;
+    renderLoginEmployeeOptions();
     switchView('login');
   }
 
@@ -846,6 +936,7 @@
       item.querySelector('button').addEventListener('click', () => {
         appData.longTermRequests = appData.longTermRequests.filter((r) => r.id !== req.id);
         saveData(appData);
+        deleteLongTermFromCloud(req.id);
         renderEmpLongTermSection(empId);
         renderDaysList();
         showToast('Η ημερομηνία αφαιρέθηκε');
@@ -870,14 +961,16 @@
       showToast('Έλεγξε τις ημερομηνίες');
       return;
     }
-    appData.longTermRequests.push({
+    const newReq = {
       id: `lt_${Date.now()}`,
       empId: currentUserId,
       fromDate,
       toDate,
       note: ltNoteInput.value.trim()
-    });
+    };
+    appData.longTermRequests.push(newReq);
     saveData(appData);
+    syncLongTermToCloud(newReq);
     ltNoteInput.value = '';
     renderEmpLongTermSection(currentUserId);
     renderDaysList();
@@ -1026,6 +1119,7 @@
     emp.desiredShifts = draftDesiredShifts;
     emp.availability = JSON.parse(JSON.stringify(draftAvailability));
     saveData(appData);
+    syncEmployeeToCloud(emp);
     showToast('Η διαθεσιμότητα αποθηκεύτηκε!');
   });
 
@@ -1036,12 +1130,34 @@
     return Object.keys(empSched).length;
   }
 
+  function updateRoleFilterCounts() {
+    const total = appData.employees.length;
+    const counts = {
+      all: total,
+      bar: appData.employees.filter((e) => e.role === 'bar').length,
+      service: appData.employees.filter((e) => e.role === 'service').length,
+      ypodoxi: appData.employees.filter((e) => e.role === 'ypodoxi').length
+    };
+    const labels = {
+      all: `Όλα (${counts.all})`,
+      bar: `Bar (${counts.bar})`,
+      service: `Service (${counts.service})`,
+      ypodoxi: `Υποδοχή (${counts.ypodoxi})`
+    };
+    document.querySelectorAll('#role-filters .filter-pill').forEach((btn) => {
+      const r = btn.getAttribute('data-role');
+      if (labels[r]) btn.textContent = labels[r];
+    });
+  }
+
   function syncWeekRollover() {
     const currentWeekMon = getCurrentWeekDates().mon;
     if (appData.eventsWeekStart && appData.eventsWeekStart !== currentWeekMon) {
       appData.events = {};
       appData.eventsWeekStart = currentWeekMon;
       saveData(appData);
+      syncStateToCloud('events', { data: appData.events });
+      syncStateToCloud('settings', { ...appData.settings, eventsWeekStart: appData.eventsWeekStart });
     } else if (!appData.eventsWeekStart) {
       appData.eventsWeekStart = currentWeekMon;
     }
@@ -1049,6 +1165,7 @@
 
   function renderManagerView() {
     syncWeekRollover();
+    updateRoleFilterCounts();
     mgrMatrixPanel.hidden = mgrTab !== 'matrix';
     mgrSettingsPanel.hidden = mgrTab !== 'settings';
     roleFiltersEl.hidden = mgrTab !== 'matrix';
@@ -1071,6 +1188,7 @@
   function renderMgrSettings() {
     settingsGridEl.hidden = mgrSettingsSubView !== 'main';
     mgrLongtermPanel.hidden = mgrSettingsSubView !== 'longterm';
+    mgrStaffPanel.hidden = mgrSettingsSubView !== 'staff';
 
     const today = getTodayISO();
     const upcoming = (appData.longTermRequests || [])
@@ -1078,16 +1196,176 @@
       .sort((a, b) => a.fromDate.localeCompare(b.fromDate));
 
     mgrLongtermCount.textContent = String(upcoming.length);
+    mgrStaffCount.textContent = String(appData.employees.length);
 
     if (mgrSettingsSubView === 'main') {
       const all24Hours = Array.from({ length: 24 }, (_, i) => i);
       const { openTime, closeTime } = getShopBounds();
       populateDualSelect(settingOpenH, settingOpenM, all24Hours, 0, 1435, 0, 1435, openTime);
       populateDualSelect(settingCloseH, settingCloseM, all24Hours, 0, 1435, 0, 1435, closeTime);
-    } else {
+    } else if (mgrSettingsSubView === 'longterm') {
       renderMgrLongTermList(upcoming);
+    } else if (mgrSettingsSubView === 'staff') {
+      renderMgrStaffList();
     }
   }
+
+  function renderMgrStaffList() {
+    mgrStaffList.innerHTML = '';
+    staffNewInsuredRow.hidden = staffNewRole.value === 'ypodoxi';
+
+    ROLES.forEach((role) => {
+      const emps = appData.employees.filter((e) => e.role === role.id);
+      if (emps.length === 0) return;
+
+      const group = document.createElement('div');
+      group.className = 'staff-role-group';
+      group.innerHTML = `<div class="staff-role-title">${role.label} (${emps.length})</div>`;
+
+      emps.forEach((emp) => {
+        const card = document.createElement('div');
+        card.className = 'card staff-mgr-card';
+        const showInsured = emp.role !== 'ypodoxi';
+        card.innerHTML = `
+          <div class="staff-card-head">
+            <strong>${escapeHtml(emp.name)}</strong>
+            <button type="button" class="btn btn-danger-ghost btn-sm" aria-label="Διαγραφή υπαλλήλου">×</button>
+          </div>
+          <div class="staff-card-controls">
+            <select class="staff-role-sel" aria-label="Πόστο">
+              <option value="bar"${emp.role === 'bar' ? ' selected' : ''}>Bar</option>
+              <option value="service"${emp.role === 'service' ? ' selected' : ''}>Service</option>
+              <option value="ypodoxi"${emp.role === 'ypodoxi' ? ' selected' : ''}>Υποδοχή</option>
+            </select>
+            <div class="staff-pin-wrap">
+              <span>PIN</span>
+              <input type="text" class="staff-pin-input" inputmode="numeric" maxlength="2" value="${escapeHtml(emp.pin || '00')}" aria-label="2-ψήφιο PIN">
+            </div>
+            ${showInsured
+              ? `<button type="button" class="staff-insured-btn${emp.insured ? ' active' : ''}">${emp.insured ? 'Ναυτ.' : 'Μη ναυτ.'}</button>`
+              : ''
+            }
+          </div>
+        `;
+
+        card.querySelector('.staff-role-sel').addEventListener('change', (e) => {
+          emp.role = e.target.value;
+          if (emp.role === 'ypodoxi') emp.insured = false;
+          saveData(appData);
+          syncEmployeeToCloud(emp);
+          renderLoginEmployeeOptions();
+          renderMgrStaffList();
+          updateRoleFilterCounts();
+          showToast('Το πόστο ενημερώθηκε');
+        });
+
+        const pinInput = card.querySelector('.staff-pin-input');
+        pinInput.addEventListener('input', () => {
+          pinInput.value = pinInput.value.replace(/\D/g, '').slice(0, 2);
+        });
+        pinInput.addEventListener('change', () => {
+          const clean = pinInput.value.replace(/\D/g, '').padStart(2, '0').slice(0, 2);
+          pinInput.value = clean;
+          emp.pin = clean;
+          saveData(appData);
+          syncEmployeeToCloud(emp);
+          showToast(`PIN ενημερώθηκε (${emp.name}: ${clean})`);
+        });
+
+        const insBtn = card.querySelector('.staff-insured-btn');
+        if (insBtn) {
+          insBtn.addEventListener('click', () => {
+            emp.insured = !emp.insured;
+            saveData(appData);
+            syncEmployeeToCloud(emp);
+            renderMgrStaffList();
+            showToast(emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος');
+          });
+        }
+
+        card.querySelector('.btn-danger-ghost').addEventListener('click', () => {
+          const removedReqs = (appData.longTermRequests || []).filter((r) => r.empId === emp.id);
+          appData.employees = appData.employees.filter((x) => x.id !== emp.id);
+          delete appData.schedule[emp.id];
+          appData.longTermRequests = (appData.longTermRequests || []).filter((r) => r.empId !== emp.id);
+          saveData(appData);
+          deleteEmployeeFromCloud(emp.id);
+          removedReqs.forEach((r) => deleteLongTermFromCloud(r.id));
+          syncStateToCloud('schedule', { data: appData.schedule });
+          renderLoginEmployeeOptions();
+          renderMgrSettings();
+          updateRoleFilterCounts();
+          showToast(`Ο/Η ${emp.name} διαγράφηκε`);
+        });
+
+        group.appendChild(card);
+      });
+
+      mgrStaffList.appendChild(group);
+    });
+  }
+
+  staffNewRole.addEventListener('change', () => {
+    staffNewInsuredRow.hidden = staffNewRole.value === 'ypodoxi';
+    if (staffNewRole.value === 'ypodoxi') staffNewInsured.checked = false;
+  });
+
+  staffNewPin.addEventListener('input', () => {
+    staffNewPin.value = staffNewPin.value.replace(/\D/g, '').slice(0, 2);
+  });
+
+  staffAddForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = staffNewName.value.trim();
+    const role = staffNewRole.value;
+    const pin = staffNewPin.value.replace(/\D/g, '').slice(0, 2);
+
+    if (!name) {
+      showToast('Γράψε όνομα υπαλλήλου');
+      return;
+    }
+    if (pin.length !== 2) {
+      showToast('Βάλε 2-ψήφιο PIN');
+      return;
+    }
+
+    const { openTime, closeTime } = getShopBounds();
+    const defaultWeek = {};
+    DAYS.forEach((d) => {
+      defaultWeek[d.id] = { mode: 'available_all', from: openTime, to: closeTime };
+    });
+
+    const newEmp = {
+      id: `emp_${Date.now()}`,
+      name,
+      role,
+      insured: role === 'ypodoxi' ? false : staffNewInsured.checked,
+      pin,
+      desiredShifts: 4,
+      availability: defaultWeek
+    };
+
+    appData.employees.push(newEmp);
+    saveData(appData);
+    syncEmployeeToCloud(newEmp);
+    renderLoginEmployeeOptions();
+    staffNewName.value = '';
+    staffNewPin.value = '';
+    staffNewInsured.checked = false;
+    renderMgrSettings();
+    updateRoleFilterCounts();
+    showToast(`Προστέθηκε: ${name}`);
+  });
+
+  document.getElementById('open-staff-btn').addEventListener('click', () => {
+    mgrSettingsSubView = 'staff';
+    renderMgrSettings();
+  });
+
+  document.getElementById('close-staff-btn').addEventListener('click', () => {
+    mgrSettingsSubView = 'main';
+    renderMgrSettings();
+  });
 
   function renderMgrLongTermList(upcoming) {
     mgrLongtermList.innerHTML = '';
@@ -1143,6 +1421,7 @@
     }
     appData.settings = { openTime: newOpen, closeTime: newClose };
     saveData(appData);
+    syncStateToCloud('settings', { ...appData.settings, eventsWeekStart: appData.eventsWeekStart });
     showToast(`Ωράριο ενημερώθηκε (${newOpen} – ${newClose})`);
   });
 
@@ -1477,6 +1756,7 @@
       uncertain: shiftUncertainInput.checked
     };
     saveData(appData);
+    syncStateToCloud('schedule', { data: appData.schedule });
     closeShiftModal();
     renderManagerView();
     showToast('Η βάρδια αποθηκεύτηκε');
@@ -1492,6 +1772,7 @@
       }
     }
     saveData(appData);
+    syncStateToCloud('schedule', { data: appData.schedule });
     closeShiftModal();
     renderManagerView();
     showToast('Η βάρδια αφαιρέθηκε');
@@ -1624,6 +1905,8 @@
     appData.eventsWeekStart = getCurrentWeekDates().mon;
     appData.events[eventModalDayId] = nextList.sort((a, b) => toShopMin(a.from) - toShopMin(b.from));
     saveData(appData);
+    syncStateToCloud('events', { data: appData.events });
+    syncStateToCloud('settings', { ...appData.settings, eventsWeekStart: appData.eventsWeekStart });
     closeEventModal();
     renderManagerView();
     showToast('Το event αποθηκεύτηκε!');
@@ -1635,12 +1918,16 @@
     if (updated.length > 0) appData.events[eventModalDayId] = updated;
     else delete appData.events[eventModalDayId];
     saveData(appData);
+    syncStateToCloud('events', { data: appData.events });
     closeEventModal();
     renderManagerView();
     showToast('Το event αφαιρέθηκε');
   });
 
-  // Export & Reset
+  // Long-term delete & add cloud sync hooks
+  function wireCloudHelpers() {
+    // Cloud sync functions are defined below and attached cleanly
+  }
   function formatScheduleText() {
     const filteredEmps = appData.employees.filter(
       (e) => mgrRoleFilter === 'all' || e.role === mgrRoleFilter
@@ -1991,6 +2278,8 @@
 
     appData.schedule = newSchedule;
     saveData(appData);
+    syncStateToCloud('schedule', { data: appData.schedule });
+    syncAllLongTermToCloud(appData.longTermRequests);
     renderManagerView();
     showToast('Το πρόγραμμα γέμισε τυχαία!');
   });
@@ -1999,9 +2288,126 @@
     appData.schedule = {};
     appData.events = {};
     saveData(appData);
+    syncStateToCloud('schedule', { data: appData.schedule });
+    syncStateToCloud('events', { data: appData.events });
     renderManagerView();
     showToast('Το πρόγραμμα και τα events διαγράφηκαν');
   });
+
+  // Firebase Firestore Real-Time Sync Layer
+  function syncEmployeeToCloud(emp) {
+    if (!db || !firebaseReady) return;
+    db.collection('employees').doc(emp.id).set(emp, { merge: true }).catch(() => {});
+  }
+
+  function deleteEmployeeFromCloud(empId) {
+    if (!db || !firebaseReady) return;
+    db.collection('employees').doc(empId).delete().catch(() => {});
+  }
+
+  function syncLongTermToCloud(req) {
+    if (!db || !firebaseReady) return;
+    db.collection('longTermRequests').doc(req.id).set(req, { merge: true }).catch(() => {});
+  }
+
+  function deleteLongTermFromCloud(reqId) {
+    if (!db || !firebaseReady) return;
+    db.collection('longTermRequests').doc(reqId).delete().catch(() => {});
+  }
+
+  function syncAllLongTermToCloud(list) {
+    if (!db || !firebaseReady) return;
+    db.collection('longTermRequests').get().then((snap) => {
+      const batch = db.batch();
+      snap.forEach((doc) => batch.delete(doc.ref));
+      list.forEach((req) => {
+        batch.set(db.collection('longTermRequests').doc(req.id), req);
+      });
+      return batch.commit();
+    }).catch(() => {});
+  }
+
+  function syncStateToCloud(docName, payload) {
+    if (!db || !firebaseReady) return;
+    db.collection('appState').doc(docName).set(payload).catch(() => {});
+  }
+
+  function refreshActiveUIFromCloud() {
+    saveData(appData);
+    renderLoginEmployeeOptions();
+    if (currentUserId === 'MANAGER') {
+      renderManagerView();
+    } else if (currentUserId) {
+      const me = appData.employees.find((e) => e.id === currentUserId);
+      if (me) {
+        renderEmpLongTermSection(me.id);
+      }
+    }
+  }
+
+  function initFirebaseSync() {
+    if (!isFirebaseConfigured()) return;
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+      db = firebase.firestore();
+      firebaseReady = true;
+
+      // Seed cloud database on first launch if empty
+      db.collection('employees').limit(1).get().then((snap) => {
+        if (snap.empty) {
+          const batch = db.batch();
+          appData.employees.forEach((emp) => {
+            batch.set(db.collection('employees').doc(emp.id), emp);
+          });
+          appData.longTermRequests.forEach((req) => {
+            batch.set(db.collection('longTermRequests').doc(req.id), req);
+          });
+          batch.set(db.collection('appState').doc('settings'), {
+            ...appData.settings,
+            eventsWeekStart: appData.eventsWeekStart
+          });
+          batch.set(db.collection('appState').doc('schedule'), { data: appData.schedule });
+          batch.set(db.collection('appState').doc('events'), { data: appData.events });
+          return batch.commit();
+        }
+      }).catch(() => {});
+
+      db.collection('employees').onSnapshot((snap) => {
+        if (snap.empty) return;
+        const list = [];
+        snap.forEach((doc) => list.push(doc.data()));
+        appData.employees = list;
+        refreshActiveUIFromCloud();
+      });
+
+      db.collection('longTermRequests').onSnapshot((snap) => {
+        const list = [];
+        snap.forEach((doc) => list.push(doc.data()));
+        appData.longTermRequests = list;
+        refreshActiveUIFromCloud();
+      });
+
+      db.collection('appState').onSnapshot((snap) => {
+        snap.forEach((doc) => {
+          const d = doc.data();
+          if (doc.id === 'settings' && d) {
+            appData.settings = {
+              openTime: d.openTime || DEFAULT_SETTINGS.openTime,
+              closeTime: d.closeTime || DEFAULT_SETTINGS.closeTime
+            };
+            if (d.eventsWeekStart) appData.eventsWeekStart = d.eventsWeekStart;
+          } else if (doc.id === 'schedule' && d && d.data) {
+            appData.schedule = d.data;
+          } else if (doc.id === 'events' && d && d.data) {
+            appData.events = d.data;
+          }
+        });
+        refreshActiveUIFromCloud();
+      });
+    } catch (e) {}
+  }
+
+  initFirebaseSync();
 
   // Service Worker Registration (auto-check for latest version)
   if ('serviceWorker' in navigator) {
