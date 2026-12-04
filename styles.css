@@ -529,16 +529,19 @@ input[type="time"]:focus {
 
 .day-card-top {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  text-align: center;
   gap: 10px;
 }
 
 .day-name {
   font-weight: 700;
-  font-size: 1.02rem;
-  display: flex;
+  font-size: 1.05rem;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
 }
 
@@ -901,6 +904,22 @@ input[type="time"]:focus {
 
 .shifts-counter.over {
   color: var(--warning);
+}
+
+.shifts-counter.short {
+  color: var(--danger);
+}
+
+.schedule-alert {
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-border);
+  color: var(--warning);
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+  line-height: 1.45;
 }
 
 .assigned-chip {
