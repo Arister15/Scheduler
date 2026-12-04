@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'shiftflow_data_v3';
+  const STORAGE_KEY = 'shiftflow_data_v4';
   const MANAGER_CODE = '8351';
   const SHOP_OPEN_MIN = 9 * 60 + 30;  // 09:30
   const SHOP_CLOSE_MIN = 25 * 60;     // 01:00 (next day)
@@ -118,12 +118,12 @@
         availability: randomWeek(9)
       },
 
-      // Υποδοχή (5)
+      // Υποδοχή (5) — δεν ναυτολογείται
       {
         id: 'ypo_1',
         name: 'Μαρία',
         role: 'ypodoxi',
-        insured: true,
+        insured: false,
         desiredShifts: 5,
         availability: randomWeek(10)
       },
@@ -131,7 +131,7 @@
         id: 'ypo_2',
         name: 'Άννα',
         role: 'ypodoxi',
-        insured: true,
+        insured: false,
         desiredShifts: 4,
         availability: randomWeek(11)
       },
@@ -147,7 +147,7 @@
         id: 'ypo_4',
         name: 'Βασιλική',
         role: 'ypodoxi',
-        insured: true,
+        insured: false,
         desiredShifts: 4,
         availability: randomWeek(13)
       },
@@ -327,6 +327,7 @@
   const mgrDailyPanel = document.getElementById('mgr-daily-panel');
   const mgrMatrixPanel = document.getElementById('mgr-matrix-panel');
   const scheduleTable = document.getElementById('schedule-table');
+  const coveragePanel = document.getElementById('coverage-panel');
 
   const shiftModal = document.getElementById('shift-modal');
   const modalTitle = document.getElementById('modal-title');
@@ -421,12 +422,17 @@
     empName.textContent = emp.name;
     empRole.textContent = roleLabel(emp.role);
 
-    if (emp.insured) {
-      empInsured.textContent = 'Ναυτολογημένος';
-      empInsured.className = 'badge badge-insured-yes';
+    if (emp.role === 'ypodoxi') {
+      empInsured.hidden = true;
     } else {
-      empInsured.textContent = 'Μη ναυτολογημένος';
-      empInsured.className = 'badge badge-insured-no';
+      empInsured.hidden = false;
+      if (emp.insured) {
+        empInsured.textContent = 'Ναυτολογημένος';
+        empInsured.className = 'badge badge-insured-yes';
+      } else {
+        empInsured.textContent = 'Μη ναυτολογημένος';
+        empInsured.className = 'badge badge-insured-no';
+      }
     }
 
     renderShiftsStepper();
@@ -648,17 +654,21 @@
         if (assignedCount === emp.desiredShifts) counterCls = 'met';
         else if (assignedCount > emp.desiredShifts) counterCls = 'over';
 
+        const insuredHtml = emp.role === 'ypodoxi'
+          ? ''
+          : `<div class="emp-card-meta">
+               <span class="badge ${emp.insured ? 'badge-insured-yes' : 'badge-insured-no'}">
+                 ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}
+               </span>
+             </div>`;
+
         const card = document.createElement('div');
         card.className = 'card emp-card';
         card.innerHTML = `
           <div class="emp-card-top">
             <div>
               <div class="emp-card-name">${emp.name}</div>
-              <div class="emp-card-meta">
-                <span class="badge ${emp.insured ? 'badge-insured-yes' : 'badge-insured-no'}">
-                  ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}
-                </span>
-              </div>
+              ${insuredHtml}
             </div>
           </div>
           <div class="avail-tag ${avInfo.cls}">${avInfo.text}</div>
@@ -691,8 +701,8 @@
       <thead>
         <tr>
           <th>Υπάλληλος</th>
-          ${DAYS.map((d) => `<th>${d.short}</th>`).join('')}
-          <th>Μεροκάματα</th>
+          ${DAYS.map((d) => `<th class="day-col">${d.short}</th>`).join('')}
+          <th class="total-col">Σύνολο</th>
         </tr>
       </thead>
       <tbody>
@@ -713,13 +723,16 @@
         if (assignedCount === emp.desiredShifts) counterCls = 'met';
         else if (assignedCount > emp.desiredShifts) counterCls = 'over';
 
+        const insuredBadge = emp.role === 'ypodoxi'
+          ? ''
+          : `<br><span class="badge ${emp.insured ? 'badge-insured-yes' : 'badge-insured-no'}" style="margin-top:3px;">
+               ${emp.insured ? 'Ναυτ.' : 'Μη ναυτ.'}
+             </span>`;
+
         html += `<tr>`;
         html += `
           <td>
-            <strong>${emp.name}</strong><br>
-            <span class="badge ${emp.insured ? 'badge-insured-yes' : 'badge-insured-no'}" style="margin-top:3px;">
-              ${emp.insured ? 'Ναυτ.' : 'Μη ναυτ.'}
-            </span>
+            <strong>${emp.name}</strong>${insuredBadge}
           </td>
         `;
 
@@ -746,7 +759,7 @@
           }
 
           html += `
-            <td>
+            <td class="day-cell">
               <button type="button" class="${cellCls}" data-cell-emp="${emp.id}" data-cell-day="${day.id}">
                 <span>${label}</span>
                 ${hint ? `<span class="cell-hint">${hint}</span>` : ''}
@@ -756,7 +769,7 @@
         });
 
         html += `
-          <td>
+          <td class="total-cell">
             <span class="shifts-counter ${counterCls}">
               ${assignedCount} / ${emp.desiredShifts}
             </span>
@@ -777,6 +790,103 @@
         );
       });
     });
+
+    renderCoveragePanel();
+  }
+
+  function computeInsuredCoverage(dayId) {
+    const insuredEmps = appData.employees.filter((e) => e.role !== 'ypodoxi' && e.insured);
+    const totalSpan = SHOP_CLOSE_MIN - SHOP_OPEN_MIN;
+    const step = 30;
+    const slots = [];
+
+    for (let m = SHOP_OPEN_MIN; m < SHOP_CLOSE_MIN; m += step) {
+      let count = 0;
+      insuredEmps.forEach((emp) => {
+        const shift = appData.schedule[emp.id]?.[dayId];
+        if (!shift) return;
+        const sStart = toShopMin(shift.from);
+        let sEnd = toShopMin(shift.to);
+        if (sEnd <= sStart) sEnd += 24 * 60;
+        if (sStart <= m && sEnd >= m + step) {
+          count++;
+        }
+      });
+      const level = count === 0 ? 0 : count === 1 ? 1 : 2;
+      slots.push({ fromMin: m, toMin: m + step, level });
+    }
+
+    const merged = [];
+    slots.forEach((slot) => {
+      const last = merged[merged.length - 1];
+      if (last && last.level === slot.level) {
+        last.toMin = slot.toMin;
+      } else {
+        merged.push({ ...slot });
+      }
+    });
+
+    return merged.map((seg) => ({
+      ...seg,
+      from: fromShopMin(seg.fromMin),
+      to: fromShopMin(seg.toMin),
+      pct: ((seg.toMin - seg.fromMin) / totalSpan) * 100
+    }));
+  }
+
+  function renderCoveragePanel() {
+    if (!coveragePanel) return;
+
+    const rowsHtml = DAYS.map((day) => {
+      const segments = computeInsuredCoverage(day.id);
+
+      const barHtml = segments.map((seg) => {
+        const label = seg.pct >= 14 ? (seg.level === 2 ? '2+' : String(seg.level)) : '';
+        return `<div class="cov-seg cov-seg-${seg.level}" style="width:${seg.pct.toFixed(2)}%">${label}</div>`;
+      }).join('');
+
+      const pillsHtml = segments.map((seg) => {
+        const txt = seg.level === 0
+          ? `${seg.from}–${seg.to}: Κενό (0)`
+          : seg.level === 1
+            ? `${seg.from}–${seg.to}: 1 ναυτ.`
+            : `${seg.from}–${seg.to}: 2+ ναυτ.`;
+        return `<span class="cov-pill cov-pill-${seg.level}">${txt}</span>`;
+      }).join('');
+
+      return `
+        <div class="coverage-row">
+          <div class="coverage-day">${day.short}</div>
+          <div class="coverage-track-wrap">
+            <div class="coverage-bar">${barHtml}</div>
+            <div class="coverage-pills">${pillsHtml}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    coveragePanel.innerHTML = `
+      <div class="coverage-header">
+        <div>
+          <h3>Κάλυψη Ναυτολογημένων (Bar + Service)</h3>
+          <p class="muted">Έλεγχος αν υπάρχουν 1–2 ναυτολογημένοι στο καράβι ανά ώρα (09:30–01:00)</p>
+        </div>
+        <div class="coverage-legend">
+          <span class="legend-item"><span class="dot dot-0"></span> 0 (Κενό)</span>
+          <span class="legend-item"><span class="dot dot-1"></span> 1 ναυτ.</span>
+          <span class="legend-item"><span class="dot dot-2"></span> 2+ ναυτ.</span>
+        </div>
+      </div>
+      <div class="coverage-axis">
+        <div></div>
+        <div class="coverage-axis-labels">
+          <span>09:30</span>
+          <span>17:00</span>
+          <span>01:00</span>
+        </div>
+      </div>
+      <div class="coverage-rows">${rowsHtml}</div>
+    `;
   }
 
   // Shift Assignment Modal
@@ -791,7 +901,9 @@
     const avInfo = formatAvailability(av);
 
     modalTitle.textContent = `${emp.name} — ${day.label}`;
-    modalSubtitle.textContent = `${roleLabel(emp.role)} • ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}`;
+    modalSubtitle.textContent = emp.role === 'ypodoxi'
+      ? roleLabel(emp.role)
+      : `${roleLabel(emp.role)} • ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}`;
 
     modalAvailBanner.className = `availability-banner avail-tag ${avInfo.cls}`;
     modalAvailBanner.textContent = `Δήλωση υπαλλήλου: ${avInfo.text}`;
