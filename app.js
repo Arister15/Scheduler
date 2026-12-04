@@ -218,6 +218,7 @@
       settings: { ...DEFAULT_SETTINGS },
       employees: seedEmployees,
       schedule: {}, // { [empId]: { [dayId]: { from: '17:00', to: '01:00' } } }
+      events: {},   // { [dayId]: { type: 'prive' | 'party', from: '18:00', to: '19:15', title: '50ppl' } }
       longTermRequests: [
         {
           id: 'lt_demo_1',
@@ -266,6 +267,9 @@
           }
           if (!Array.isArray(parsed.longTermRequests)) {
             parsed.longTermRequests = [];
+          }
+          if (!parsed.events || typeof parsed.events !== 'object') {
+            parsed.events = {};
           }
           return parsed;
         }
@@ -609,6 +613,19 @@
   const shiftUncertainInput = document.getElementById('shift-uncertain');
   const modalRemoveBtn = document.getElementById('modal-remove-shift-btn');
   let modalTimeCtrl = { get: () => ({ from: '17:00', to: '01:00' }), setFrom: () => {}, setTo: () => {} };
+
+  const eventModal = document.getElementById('event-modal');
+  const eventModalTitle = document.getElementById('event-modal-title');
+  const eventModalForm = document.getElementById('event-modal-form');
+  const eventFromH = document.getElementById('event-from-h');
+  const eventFromM = document.getElementById('event-from-m');
+  const eventToH = document.getElementById('event-to-h');
+  const eventToM = document.getElementById('event-to-m');
+  const eventTitleInput = document.getElementById('event-title-input');
+  const eventModalRemoveBtn = document.getElementById('event-modal-remove-btn');
+  let eventModalDayId = null;
+  let eventModalType = 'prive';
+  let eventTimeCtrl = { get: () => ({ from: '18:00', to: '20:00' }) };
 
   const toastEl = document.getElementById('toast');
   let toastTimer = null;
@@ -1086,12 +1103,35 @@
       <thead>
         <tr>
           <th>Υπάλληλος</th>
-          ${DAYS.map((d) => `<th class="day-col">${d.short}</th>`).join('')}
+          ${DAYS.map((d) => `<th class="day-col" data-event-day="${d.id}" title="Πάτησε για Party / Privé">${d.short}</th>`).join('')}
           <th class="total-col">Σύνολο</th>
         </tr>
       </thead>
       <tbody>
     `;
+
+    const hasAnyEvent = DAYS.some((d) => Boolean(appData.events?.[d.id]));
+    if (hasAnyEvent) {
+      html += `<tr class="events-row"><td>EVENTS</td>`;
+      DAYS.forEach((d) => {
+        const ev = appData.events?.[d.id];
+        if (ev) {
+          const typeLbl = ev.type === 'party' ? 'Party' : 'Privé';
+          const titleLbl = ev.title ? ` ${ev.title}` : '';
+          html += `
+            <td class="day-cell">
+              <button type="button" class="event-cell-pill" data-event-day="${d.id}">
+                <span>${typeLbl}${titleLbl}</span>
+                <span>${ev.from}–${ev.to}</span>
+              </button>
+            </td>
+          `;
+        } else {
+          html += `<td class="day-cell"></td>`;
+        }
+      });
+      html += `<td class="total-cell"></td></tr>`;
+    }
 
     rolesToShow.forEach((role) => {
       const emps = appData.employees.filter((e) => e.role === role.id);
@@ -1174,6 +1214,12 @@
           btn.getAttribute('data-cell-emp'),
           btn.getAttribute('data-cell-day')
         );
+      });
+    });
+
+    scheduleTable.querySelectorAll('[data-event-day]').forEach((el) => {
+      el.addEventListener('click', () => {
+        openEventModal(el.getAttribute('data-event-day'));
       });
     });
 
@@ -1372,6 +1418,83 @@
     showToast('Η βάρδια αφαιρέθηκε');
   });
 
+  // Event (Party / Privé) Modal
+  function setEventTypeUI(type) {
+    eventModalType = type;
+    eventModalForm.querySelectorAll('[data-event-type]').forEach((btn) => {
+      btn.classList.toggle('active-event', btn.getAttribute('data-event-type') === type);
+    });
+  }
+
+  eventModalForm.querySelectorAll('[data-event-type]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setEventTypeUI(btn.getAttribute('data-event-type'));
+    });
+  });
+
+  function openEventModal(dayId) {
+    const day = DAYS.find((d) => d.id === dayId);
+    if (!day) return;
+    eventModalDayId = dayId;
+    eventModalTitle.textContent = `Event — ${day.label}`;
+
+    const existing = appData.events?.[dayId];
+    const { openMin, closeMin } = getShopBounds();
+    const defaultFrom = fromShopMin(Math.round((openMin + (closeMin - openMin) * 0.55) / TIME_STEP_MIN) * TIME_STEP_MIN);
+    const defaultTo = fromShopMin(Math.min(closeMin, toShopMin(defaultFrom) + 120));
+
+    if (existing) {
+      setEventTypeUI(existing.type || 'prive');
+      eventTitleInput.value = existing.title || '';
+      eventModalRemoveBtn.hidden = false;
+      eventTimeCtrl = wireDualTimePair(eventFromH, eventFromM, eventToH, eventToM, existing.from, existing.to);
+    } else {
+      setEventTypeUI('prive');
+      eventTitleInput.value = '';
+      eventModalRemoveBtn.hidden = true;
+      eventTimeCtrl = wireDualTimePair(eventFromH, eventFromM, eventToH, eventToM, defaultFrom, defaultTo);
+    }
+
+    eventModal.hidden = false;
+  }
+
+  function closeEventModal() {
+    eventModal.hidden = true;
+    eventModalDayId = null;
+  }
+
+  document.getElementById('event-modal-close-btn').addEventListener('click', closeEventModal);
+  document.getElementById('event-modal-cancel-btn').addEventListener('click', closeEventModal);
+  eventModal.addEventListener('click', (e) => {
+    if (e.target === eventModal) closeEventModal();
+  });
+
+  eventModalForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!eventModalDayId) return;
+    if (!appData.events) appData.events = {};
+    const { from, to } = eventTimeCtrl.get();
+    appData.events[eventModalDayId] = {
+      type: eventModalType,
+      from,
+      to,
+      title: eventTitleInput.value.trim()
+    };
+    saveData(appData);
+    closeEventModal();
+    renderManagerView();
+    showToast('Το event αποθηκεύτηκε!');
+  });
+
+  eventModalRemoveBtn.addEventListener('click', () => {
+    if (!eventModalDayId) return;
+    if (appData.events) delete appData.events[eventModalDayId];
+    saveData(appData);
+    closeEventModal();
+    renderManagerView();
+    showToast('Το event αφαιρέθηκε');
+  });
+
   // Export & Reset
   function formatScheduleText() {
     const filteredEmps = appData.employees.filter(
@@ -1380,6 +1503,11 @@
 
     const dayBlocks = DAYS.map((day) => {
       const dayUpper = toGreekUpper(day.label);
+      const ev = appData.events?.[day.id];
+      const evLabel = ev
+        ? `${ev.type === 'party' ? 'Party' : 'Privé'}${ev.title ? ` ${ev.title}` : ''} ${ev.from} - ${ev.to}`
+        : '';
+
       const byStartTime = new Map();
 
       filteredEmps.forEach((emp) => {
@@ -1394,7 +1522,7 @@
       );
 
       if (sortedTimes.length === 0) {
-        return `${dayUpper} : Ρεπό.`;
+        return ev ? `${dayUpper} (${evLabel}) : Ρεπό.` : `${dayUpper} : Ρεπό.`;
       }
 
       const lines = sortedTimes.map((startTime, idx) => {
@@ -1405,10 +1533,13 @@
           }
           return name;
         });
-        const prefix = idx === 0 ? `${dayUpper} ${startTime}` : `${startTime}`;
+        const prefix = (idx === 0 && !ev) ? `${dayUpper} ${startTime}` : `${startTime}`;
         return `${prefix} : ${people.join(' , ')}.`;
       });
 
+      if (ev) {
+        return `${dayUpper} (${evLabel})\n${lines.join('\n')}`;
+      }
       return lines.join('\n');
     });
 
@@ -1456,12 +1587,18 @@
     const groupH = 34;
     const rowH = 48;
 
+    const dayEvents = DAYS
+      .map((d) => ({ day: d, ev: appData.events?.[d.id] }))
+      .filter((x) => Boolean(x.ev));
+
     let totalRowsH = titleH + headerH;
     rolesToShow.forEach((role) => {
       const emps = appData.employees.filter((e) => e.role === role.id);
       totalRowsH += groupH + emps.length * rowH;
     });
-    const canvasH = totalRowsH + padY * 2;
+    const eventsBarGap = dayEvents.length > 0 ? 14 : 0;
+    const eventsBarH = dayEvents.length > 0 ? 44 : 0;
+    const canvasH = totalRowsH + eventsBarGap + eventsBarH + padY * 2;
 
     const scale = 2;
     const canvas = document.createElement('canvas');
@@ -1563,6 +1700,36 @@
         y += rowH;
       });
     });
+
+    if (dayEvents.length > 0) {
+      y += eventsBarGap;
+      drawRoundedRect(ctx, padX, y, tableW, eventsBarH, 10);
+      ctx.fillStyle = '#1b1426';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.42)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Badge label
+      drawRoundedRect(ctx, padX + 10, y + 10, 76, 24, 6);
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.25)';
+      ctx.fill();
+      ctx.fillStyle = '#e9d5ff';
+      ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('EVENTS', padX + 48, y + eventsBarH / 2);
+
+      const eventsText = dayEvents.map(({ day, ev }) => {
+        const typeLbl = ev.type === 'party' ? 'Party' : 'Privé';
+        const titleLbl = ev.title ? ` ${ev.title}` : '';
+        return `${day.label}: ${typeLbl}${titleLbl} (${ev.from}–${ev.to})`;
+      }).join('   •   ');
+
+      ctx.fillStyle = '#f3e8ff';
+      ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(eventsText, padX + 100, y + eventsBarH / 2, tableW - 114);
+    }
 
     canvas.toBlob((blob) => {
       if (!blob) {

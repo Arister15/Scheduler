@@ -1058,6 +1058,70 @@ select:focus {
   text-align: center;
 }
 
+.schedule-table th.day-col {
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.schedule-table th.day-col:hover {
+  background: rgba(212, 163, 115, 0.1);
+  color: var(--accent-strong);
+}
+
+.schedule-table tr.events-row td {
+  background: rgba(168, 85, 247, 0.08);
+  border-bottom: 1px solid rgba(168, 85, 247, 0.22);
+  padding: 5px 4px;
+  text-align: center;
+}
+
+.schedule-table tr.events-row td:first-child {
+  background: #18141f;
+  color: #c084fc;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: left;
+  padding-left: 8px;
+  letter-spacing: 0.03em;
+}
+
+.event-cell-pill {
+  width: 100%;
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  background: rgba(168, 85, 247, 0.16);
+  color: #e9d5ff;
+  border-radius: 7px;
+  padding: 4px 5px;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.event-cell-pill span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.segmented-full {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.seg-btn.active-event {
+  background: rgba(168, 85, 247, 0.22);
+  color: #e9d5ff;
+  box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.45);
+}
+
 .schedule-table th:first-child,
 .schedule-table td:first-child {
   position: sticky;

@@ -293,6 +293,61 @@
       </div>
     </div>
 
+    <!-- Event (Party / Privé) Modal -->
+    <div id="event-modal" class="modal-backdrop" hidden>
+      <div class="modal card" role="dialog" aria-modal="true" aria-labelledby="event-modal-title">
+        <div class="modal-header">
+          <div>
+            <h3 id="event-modal-title">Event — Ημέρα</h3>
+            <p class="muted">Καταχώρηση Party ή Privé</p>
+          </div>
+          <button type="button" class="icon-close" id="event-modal-close-btn" aria-label="Κλείσιμο">&times;</button>
+        </div>
+
+        <form id="event-modal-form" class="modal-body">
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label>Τύπος</label>
+            <div class="segmented segmented-full" role="group" aria-label="Τύπος Event">
+              <button type="button" class="seg-btn active-event" data-event-type="prive">Privé</button>
+              <button type="button" class="seg-btn" data-event-type="party">Party</button>
+            </div>
+          </div>
+
+          <div class="time-row">
+            <div class="form-group">
+              <label for="event-from-h">Από</label>
+              <div class="dual-time">
+                <select id="event-from-h" aria-label="Ώρα έναρξης event"></select>
+                <span class="time-colon">:</span>
+                <select id="event-from-m" aria-label="Λεπτά έναρξης event"></select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="event-to-h">Έως</label>
+              <div class="dual-time">
+                <select id="event-to-h" aria-label="Ώρα λήξης event"></select>
+                <span class="time-colon">:</span>
+                <select id="event-to-m" aria-label="Λεπτά λήξης event"></select>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 18px;">
+            <label for="event-title-input">Τίτλος (προαιρετικό)</label>
+            <input type="text" id="event-title-input" placeholder="π.χ. 50ppl, Birthday..." maxlength="40">
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-danger-ghost" id="event-modal-remove-btn">Αφαίρεση</button>
+            <div class="modal-footer-right">
+              <button type="button" class="btn btn-ghost" id="event-modal-cancel-btn">Ακύρωση</button>
+              <button type="submit" class="btn btn-primary">Αποθήκευση</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </div>
