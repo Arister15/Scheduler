@@ -906,22 +906,6 @@ input[type="time"]:focus {
   color: var(--warning);
 }
 
-.shifts-counter.short {
-  color: var(--danger);
-}
-
-.schedule-alert {
-  padding: 11px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--warning-soft);
-  border: 1px solid var(--warning-border);
-  color: var(--warning);
-  font-size: 0.82rem;
-  font-weight: 600;
-  margin-bottom: 12px;
-  line-height: 1.45;
-}
-
 .assigned-chip {
   font-family: inherit;
   font-size: 0.78rem;
