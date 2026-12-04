@@ -700,7 +700,6 @@
         let counterCls = '';
         if (assignedCount === emp.desiredShifts) counterCls = 'met';
         else if (assignedCount > emp.desiredShifts) counterCls = 'over';
-        else if (assignedCount > 0 && assignedCount < emp.desiredShifts) counterCls = 'short';
 
         html += `<tr>`;
         html += `
@@ -757,33 +756,6 @@
 
     html += `</tbody>`;
     scheduleTable.innerHTML = html;
-
-    // Show shortfall alert if any employee has assigned shifts > 0 (or schedule exists) and couldn't reach desiredShifts
-    const totalAssigned = Object.keys(appData.schedule).length;
-    let alertEl = document.getElementById('schedule-shortfall-alert');
-    if (!alertEl) {
-      alertEl = document.createElement('div');
-      alertEl.id = 'schedule-shortfall-alert';
-      alertEl.className = 'schedule-alert';
-      mgrMatrixPanel.insertBefore(alertEl, mgrMatrixPanel.querySelector('.table-wrap'));
-    }
-
-    if (totalAssigned > 0) {
-      const shortfalls = appData.employees
-        .filter((e) => mgrRoleFilter === 'all' || e.role === mgrRoleFilter)
-        .map((e) => ({ name: e.name, got: getAssignedShiftCount(e.id), want: e.desiredShifts }))
-        .filter((x) => x.got < x.want);
-
-      if (shortfalls.length > 0) {
-        const list = shortfalls.map((x) => `${x.name} (${x.got}/${x.want})`).join(', ');
-        alertEl.textContent = `Δεν βγαίνουν όλα τα μεροκάματα μόνο με τη διαθεσιμότητα: ${list}. Μπορείς να πατήσεις σε οποιοδήποτε κελί (ακόμα και «Κλειστό») για αναγκαστική κάλυψη.`;
-        alertEl.hidden = false;
-      } else {
-        alertEl.hidden = true;
-      }
-    } else {
-      alertEl.hidden = true;
-    }
 
     scheduleTable.querySelectorAll('[data-cell-emp]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -893,9 +865,181 @@
     }
   });
 
-  document.getElementById('print-schedule-btn').addEventListener('click', () => {
-    window.print();
-  });
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function exportScheduleAsImage() {
+    const rolesToShow = mgrRoleFilter === 'all'
+      ? ROLES
+      : ROLES.filter((r) => r.id === mgrRoleFilter);
+
+    const padX = 28;
+    const padY = 28;
+    const nameColW = 180;
+    const dayColW = 152;
+    const totalColW = 96;
+    const tableW = nameColW + DAYS.length * dayColW + totalColW;
+    const canvasW = tableW + padX * 2;
+
+    const titleH = 54;
+    const headerH = 42;
+    const groupH = 34;
+    const rowH = 50;
+
+    let totalRowsH = titleH + headerH;
+    rolesToShow.forEach((role) => {
+      const emps = appData.employees.filter((e) => e.role === role.id);
+      totalRowsH += groupH + emps.length * rowH;
+    });
+    const canvasH = totalRowsH + padY * 2;
+
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvasW * scale;
+    canvas.height = canvasH * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+
+    // Background
+    ctx.fillStyle = '#0a0a0c';
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    // Title
+    ctx.fillStyle = '#d4a373';
+    ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ΕΒΔΟΜΑΔΙΑΙΟ ΠΡΟΓΡΑΜΜΑ', padX, padY + 20);
+
+    ctx.fillStyle = '#8e8e9a';
+    ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('Ωράριο καταστήματος: 09:30 – 01:00', padX, padY + 42);
+
+    let y = padY + titleH;
+
+    // Table Header
+    ctx.fillStyle = '#18181f';
+    ctx.fillRect(padX, y, tableW, headerH);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(padX, y, tableW, headerH);
+
+    ctx.fillStyle = '#e4e4e7';
+    ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('Υπάλληλος', padX + 12, y + headerH / 2);
+
+    ctx.textAlign = 'center';
+    DAYS.forEach((d, idx) => {
+      const cx = padX + nameColW + idx * dayColW + dayColW / 2;
+      ctx.fillText(d.label, cx, y + headerH / 2);
+    });
+    ctx.fillText('Σύνολο', padX + nameColW + DAYS.length * dayColW + totalColW / 2, y + headerH / 2);
+    y += headerH;
+
+    // Groups & Employee Rows
+    rolesToShow.forEach((role) => {
+      const emps = appData.employees.filter((e) => e.role === role.id);
+
+      // Group Row
+      ctx.fillStyle = '#1d1916';
+      ctx.fillRect(padX, y, tableW, groupH);
+      ctx.fillStyle = '#e5b889';
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(role.label.toUpperCase(), padX + 12, y + groupH / 2);
+      y += groupH;
+
+      emps.forEach((emp, rIdx) => {
+        ctx.fillStyle = rIdx % 2 === 0 ? '#121217' : '#15151b';
+        ctx.fillRect(padX, y, tableW, rowH);
+
+        // Row bottom border
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.beginPath();
+        ctx.moveTo(padX, y + rowH);
+        ctx.lineTo(padX + tableW, y + rowH);
+        ctx.stroke();
+
+        // Name & Insured status
+        ctx.fillStyle = '#f4f4f6';
+        ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(emp.name, padX + 12, y + 18);
+
+        ctx.fillStyle = emp.insured ? '#34d399' : '#8e8e9a';
+        ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillText(emp.insured ? 'Ναυτ.' : 'Μη ναυτ.', padX + 12, y + 35);
+
+        // Day cells
+        DAYS.forEach((day, dIdx) => {
+          const cellX = padX + nameColW + dIdx * dayColW;
+          const shift = appData.schedule[emp.id]?.[day.id];
+
+          // Vertical grid line
+          ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+          ctx.beginPath();
+          ctx.moveTo(cellX, y);
+          ctx.lineTo(cellX, y + rowH);
+          ctx.stroke();
+
+          if (shift) {
+            drawRoundedRect(ctx, cellX + 8, y + 9, dayColW - 16, rowH - 18, 8);
+            ctx.fillStyle = '#d4a373';
+            ctx.fill();
+
+            ctx.fillStyle = '#0a0a0c';
+            ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${shift.from} – ${shift.to}`, cellX + dayColW / 2, y + rowH / 2);
+          } else {
+            ctx.fillStyle = '#52525e';
+            ctx.font = '500 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Ρεπό', cellX + dayColW / 2, y + rowH / 2);
+          }
+        });
+
+        // Total shifts column
+        const totX = padX + nameColW + DAYS.length * dayColW;
+        const count = getAssignedShiftCount(emp.id);
+        ctx.fillStyle = count === emp.desiredShifts ? '#34d399' : '#e4e4e7';
+        ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${count} / ${emp.desiredShifts}`, totX + totalColW / 2, y + rowH / 2);
+
+        y += rowH;
+      });
+    });
+
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        showToast('Σφάλμα δημιουργίας εικόνας');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'programma-evdomadas.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast('Η εικόνα του προγράμματος κατέβηκε!');
+    }, 'image/png');
+  }
+
+  document.getElementById('download-image-btn').addEventListener('click', exportScheduleAsImage);
 
   document.getElementById('random-fill-btn').addEventListener('click', () => {
     const newSchedule = {};
