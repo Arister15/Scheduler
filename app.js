@@ -1,8 +1,10 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'shiftflow_data_v2';
+  const STORAGE_KEY = 'shiftflow_data_v3';
   const MANAGER_CODE = '8351';
+  const SHOP_OPEN_MIN = 9 * 60 + 30;  // 09:30
+  const SHOP_CLOSE_MIN = 25 * 60;     // 01:00 (next day)
 
   const DAYS = [
     { id: 'mon', label: 'Δευτέρα', short: 'Δευ' },
@@ -43,7 +45,7 @@
       },
       {
         id: 'bar_2',
-        name: 'Νίκος Παπαδόπουλος',
+        name: 'Νίκος',
         role: 'bar',
         insured: true,
         desiredShifts: 4,
@@ -51,7 +53,7 @@
       },
       {
         id: 'bar_3',
-        name: 'Γιάννης Κωστόπουλος',
+        name: 'Γιάννης',
         role: 'bar',
         insured: false,
         desiredShifts: 3,
@@ -59,7 +61,7 @@
       },
       {
         id: 'bar_4',
-        name: 'Μάριος Αλεξίου',
+        name: 'Μάριος',
         role: 'bar',
         insured: true,
         desiredShifts: 5,
@@ -67,7 +69,7 @@
       },
       {
         id: 'bar_5',
-        name: 'Κώστας Δημητρίου',
+        name: 'Κώστας',
         role: 'bar',
         insured: false,
         desiredShifts: 4,
@@ -77,7 +79,7 @@
       // Service (5)
       {
         id: 'srv_1',
-        name: 'Ελένη Γεωργίου',
+        name: 'Ελένη',
         role: 'service',
         insured: true,
         desiredShifts: 5,
@@ -85,7 +87,7 @@
       },
       {
         id: 'srv_2',
-        name: 'Σοφία Νικολάου',
+        name: 'Σοφία',
         role: 'service',
         insured: true,
         desiredShifts: 4,
@@ -93,7 +95,7 @@
       },
       {
         id: 'srv_3',
-        name: 'Δημήτρης Βλάχος',
+        name: 'Δημήτρης',
         role: 'service',
         insured: false,
         desiredShifts: 3,
@@ -101,7 +103,7 @@
       },
       {
         id: 'srv_4',
-        name: 'Κατερίνα Μακρή',
+        name: 'Κατερίνα',
         role: 'service',
         insured: true,
         desiredShifts: 4,
@@ -109,7 +111,7 @@
       },
       {
         id: 'srv_5',
-        name: 'Πέτρος Οικονόμου',
+        name: 'Πέτρος',
         role: 'service',
         insured: false,
         desiredShifts: 5,
@@ -119,7 +121,7 @@
       // Υποδοχή (5)
       {
         id: 'ypo_1',
-        name: 'Μαρία Αντωνίου',
+        name: 'Μαρία',
         role: 'ypodoxi',
         insured: true,
         desiredShifts: 5,
@@ -127,7 +129,7 @@
       },
       {
         id: 'ypo_2',
-        name: 'Άννα Καραγιάννη',
+        name: 'Άννα',
         role: 'ypodoxi',
         insured: true,
         desiredShifts: 4,
@@ -135,7 +137,7 @@
       },
       {
         id: 'ypo_3',
-        name: 'Χριστίνα Λάμπρου',
+        name: 'Χριστίνα',
         role: 'ypodoxi',
         insured: false,
         desiredShifts: 3,
@@ -143,7 +145,7 @@
       },
       {
         id: 'ypo_4',
-        name: 'Βασιλική Σταμάτη',
+        name: 'Βασιλική',
         role: 'ypodoxi',
         insured: true,
         desiredShifts: 4,
@@ -151,7 +153,7 @@
       },
       {
         id: 'ypo_5',
-        name: 'Ειρήνη Παναγιώτου',
+        name: 'Ειρήνη',
         role: 'ypodoxi',
         insured: false,
         desiredShifts: 3,
@@ -217,19 +219,68 @@
     return found ? found.label : roleId;
   }
 
-  function formatAvailability(av) {
-    if (!av) return { text: 'Δεν έχει δηλωθεί', cls: 'avail-none' };
-    switch (av.mode) {
-      case 'available_all':
-        return { text: 'Μπορεί όλη μέρα', cls: 'avail-all' };
-      case 'available_hours':
-        return { text: `Μπορεί ${av.from} – ${av.to}`, cls: 'avail-hours' };
-      case 'unavailable_hours':
-        return { text: `Δεν μπορεί ${av.from} – ${av.to}`, cls: 'avail-partial-no' };
-      case 'unavailable_all':
-      default:
-        return { text: 'Δεν μπορεί', cls: 'avail-none' };
+  function toShopMin(hhmm) {
+    if (!hhmm || !hhmm.includes(':')) return SHOP_OPEN_MIN;
+    const [h, m] = hhmm.split(':').map(Number);
+    let mins = h * 60 + m;
+    if (h < 6) mins += 24 * 60;
+    return mins;
+  }
+
+  function fromShopMin(mins) {
+    const wrapped = ((mins % 1440) + 1440) % 1440;
+    const h = String(Math.floor(wrapped / 60)).padStart(2, '0');
+    const m = String(wrapped % 60).padStart(2, '0');
+    return `${h}:${m}`;
+  }
+
+  // Translates any employee availability (whether "can" or "cannot") into exact available hours within 09:30-01:00.
+  function computeAvailableWindows(av) {
+    if (!av || av.mode === 'unavailable_all') return [];
+    if (av.mode === 'available_all') {
+      return [{ from: '09:30', to: '01:00', allDay: true }];
     }
+    if (av.mode === 'available_hours') {
+      return [{ from: av.from || '09:30', to: av.to || '01:00', allDay: false }];
+    }
+    // mode === 'unavailable_hours': subtract [uFrom, uTo] from [09:30, 01:00]
+    const uStart = Math.max(SHOP_OPEN_MIN, Math.min(SHOP_CLOSE_MIN, toShopMin(av.from)));
+    const uEnd = Math.max(SHOP_OPEN_MIN, Math.min(SHOP_CLOSE_MIN, toShopMin(av.to)));
+    if (uEnd <= uStart) {
+      return [{ from: '09:30', to: '01:00', allDay: true }];
+    }
+    const windows = [];
+    if (uStart > SHOP_OPEN_MIN) {
+      windows.push({ from: fromShopMin(SHOP_OPEN_MIN), to: fromShopMin(uStart), allDay: false });
+    }
+    if (uEnd < SHOP_CLOSE_MIN) {
+      windows.push({ from: fromShopMin(uEnd), to: fromShopMin(SHOP_CLOSE_MIN), allDay: false });
+    }
+    return windows;
+  }
+
+  function formatAvailability(av) {
+    const windows = computeAvailableWindows(av);
+    if (windows.length === 0) {
+      return { text: 'Δεν μπορεί', shortText: 'Κλειστό', cls: 'avail-none', available: false, windows };
+    }
+    if (windows.length === 1 && windows[0].allDay) {
+      return {
+        text: 'Μπορεί όλη μέρα (09:30 – 01:00)',
+        shortText: '09:30–01:00',
+        cls: 'avail-all',
+        available: true,
+        windows
+      };
+    }
+    const ranges = windows.map((w) => `${w.from}–${w.to}`).join(' & ');
+    return {
+      text: `Μπορεί ${ranges}`,
+      shortText: ranges,
+      cls: 'avail-hours',
+      available: true,
+      windows
+    };
   }
 
   // App State
@@ -435,11 +486,16 @@
           </div>
           ${!isAllDay ? `
             <div class="time-range-box">
-              <span class="time-range-label">${isCan ? 'Μπορώ από' : 'Δεν μπορώ από'}</span>
+              <span class="time-range-label">${isCan ? 'Μπορώ:' : 'Δεν μπορώ:'}</span>
               <div class="time-inputs">
-                <input type="time" class="time-from" value="${av.from}">
-                <span>έως</span>
-                <input type="time" class="time-to" value="${av.to}">
+                <div class="time-field">
+                  <span class="time-field-label">Από</span>
+                  <input type="time" class="time-from" value="${av.from}">
+                </div>
+                <div class="time-field">
+                  <span class="time-field-label">Έως</span>
+                  <input type="time" class="time-to" value="${av.to}">
+                </div>
               </div>
             </div>
           ` : ''}
@@ -645,32 +701,31 @@
           <td>
             <strong>${emp.name}</strong><br>
             <span class="badge ${emp.insured ? 'badge-insured-yes' : 'badge-insured-no'}" style="margin-top:3px;">
-              ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}
+              ${emp.insured ? 'Ναυτ.' : 'Μη ναυτ.'}
             </span>
           </td>
         `;
 
         DAYS.forEach((day) => {
           const av = emp.availability[day.id];
+          const avInfo = formatAvailability(av);
           const shift = appData.schedule[emp.id]?.[day.id];
-          const isUnavail = av?.mode === 'unavailable_all';
 
           let cellCls = 'cell-btn';
           if (shift) cellCls += ' has-shift';
-          else if (isUnavail) cellCls += ' cell-unavail';
+          else if (!avInfo.available) cellCls += ' cell-unavail';
 
           let label = '+';
           let hint = '';
           if (shift) {
             label = `${shift.from}–${shift.to}`;
-          } else if (av?.mode === 'available_hours') {
-            label = 'Διαθέσιμος';
-            hint = `${av.from}–${av.to}`;
-          } else if (av?.mode === 'unavailable_hours') {
-            label = 'Όχι ώρες';
-            hint = `${av.from}–${av.to}`;
-          } else if (isUnavail) {
+          } else if (!avInfo.available) {
             label = 'Κλειστό';
+          } else if (avInfo.windows.length === 1 && avInfo.windows[0].allDay) {
+            label = 'Όλη μέρα';
+          } else {
+            label = 'Μπορεί';
+            hint = avInfo.shortText;
           }
 
           html += `
@@ -729,8 +784,9 @@
       shiftToInput.value = existing.to;
       modalRemoveBtn.hidden = false;
     } else {
-      shiftFromInput.value = av?.mode === 'available_hours' ? av.from : '17:00';
-      shiftToInput.value = av?.mode === 'available_hours' ? av.to : '01:00';
+      const firstWin = avInfo.windows[0];
+      shiftFromInput.value = firstWin ? firstWin.from : '17:00';
+      shiftToInput.value = firstWin ? firstWin.to : '01:00';
       modalRemoveBtn.hidden = true;
     }
 
