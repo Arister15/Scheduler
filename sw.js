@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shiftflow-cache-v2';
+const CACHE_NAME = 'shiftflow-cache-v3';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-first: always fetch the latest version when online; fall back to cache only when offline.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
@@ -31,53 +32,20 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      let cached = await cache.match(event.request, { ignoreSearch: true });
-      if (!cached && event.request.mode === 'navigate') {
-        cached = (await cache.match('./index.html')) || (await cache.match('./'));
+      try {
+        const networkResponse = await fetch(event.request, { cache: 'no-store' });
+        if (networkResponse && networkResponse.status === 200) {
+          cache.put(event.request, networkResponse.clone());
+        }
+        return networkResponse;
+      } catch (e) {
+        let cached = await cache.match(event.request, { ignoreSearch: true });
+        if (!cached && event.request.mode === 'navigate') {
+          cached = (await cache.match('./index.html')) || (await cache.match('./'));
+        }
+        if (cached) return cached;
+        return Response.error();
       }
-
-      const networkFetch = fetch(event.request, { cache: 'no-cache' })
-        .then(async (response) => {
-          if (response && response.status === 200) {
-            const responseForCache = response.clone();
-            const responseForCompare = response.clone();
-
-            let changed = false;
-            if (cached) {
-              try {
-                const [oldText, newText] = await Promise.all([
-                  cached.clone().text(),
-                  responseForCompare.text()
-                ]);
-                changed = oldText !== newText;
-              } catch (e) {}
-            }
-
-            await cache.put(event.request, responseForCache);
-
-            if (changed) {
-              const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-              clients.forEach((client) => client.postMessage({ type: 'APP_UPDATED' }));
-            }
-          }
-          return response;
-        })
-        .catch(() => null);
-
-      if (cached) {
-        event.waitUntil(networkFetch);
-        return cached;
-      }
-
-      const networkResponse = await networkFetch;
-      if (networkResponse) return networkResponse;
-
-      if (event.request.mode === 'navigate') {
-        const fallback = (await cache.match('./index.html')) || (await cache.match('./'));
-        if (fallback) return fallback;
-      }
-
-      return Response.error();
     })
   );
 });
