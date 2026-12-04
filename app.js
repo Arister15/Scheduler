@@ -221,6 +221,32 @@
       .toUpperCase();
   }
 
+  const TIME_STEP_MIN = 15;
+
+  function buildTimeOptionsHtml(minStart, maxEnd, selectedVal) {
+    let html = '';
+    for (let m = minStart; m <= maxEnd; m += TIME_STEP_MIN) {
+      const val = fromShopMin(m);
+      html += `<option value="${val}"${val === selectedVal ? ' selected' : ''}>${val}</option>`;
+    }
+    return html;
+  }
+
+  function clampStartTime(val) {
+    const m = toShopMin(val);
+    if (m < SHOP_OPEN_MIN) return fromShopMin(SHOP_OPEN_MIN);
+    if (m > SHOP_CLOSE_MIN - TIME_STEP_MIN) return fromShopMin(SHOP_CLOSE_MIN - TIME_STEP_MIN);
+    return fromShopMin(Math.round(m / TIME_STEP_MIN) * TIME_STEP_MIN);
+  }
+
+  function clampEndTime(val, fromVal) {
+    const fromM = toShopMin(clampStartTime(fromVal));
+    const m = toShopMin(val);
+    if (m <= fromM) return fromShopMin(SHOP_CLOSE_MIN);
+    const rounded = Math.round(m / TIME_STEP_MIN) * TIME_STEP_MIN;
+    return fromShopMin(Math.max(fromM + TIME_STEP_MIN, Math.min(SHOP_CLOSE_MIN, rounded)));
+  }
+
   function formatShiftLabel(shift, separator = ' – ') {
     return `${shift.from}${separator}${shift.to}${shift.uncertain ? ' ?' : ''}`;
   }
@@ -502,21 +528,28 @@
               </button>
             </div>
           </div>
-          ${!isAllDay ? `
-            <div class="time-range-box">
-              <span class="time-range-label">${isCan ? 'Μπορώ:' : 'Δεν μπορώ:'}</span>
-              <div class="time-inputs">
-                <div class="time-field">
-                  <span class="time-field-label">Από</span>
-                  <input type="time" class="time-from" value="${av.from}">
-                </div>
-                <div class="time-field">
-                  <span class="time-field-label">Έως</span>
-                  <input type="time" class="time-to" value="${av.to}">
+          ${!isAllDay ? (() => {
+            const safeFrom = clampStartTime(av.from);
+            const safeTo = clampEndTime(av.to, safeFrom);
+            av.from = safeFrom;
+            av.to = safeTo;
+            const fromM = toShopMin(safeFrom);
+            return `
+              <div class="time-range-box">
+                <span class="time-range-label">${isCan ? 'Μπορώ:' : 'Δεν μπορώ:'}</span>
+                <div class="time-inputs">
+                  <div class="time-field">
+                    <span class="time-field-label">Από</span>
+                    <select class="time-from">${buildTimeOptionsHtml(SHOP_OPEN_MIN, SHOP_CLOSE_MIN - TIME_STEP_MIN, safeFrom)}</select>
+                  </div>
+                  <div class="time-field">
+                    <span class="time-field-label">Έως</span>
+                    <select class="time-to">${buildTimeOptionsHtml(fromM + TIME_STEP_MIN, SHOP_CLOSE_MIN, safeTo)}</select>
+                  </div>
                 </div>
               </div>
-            </div>
-          ` : ''}
+            `;
+          })() : ''}
         </div>
       `;
 
@@ -544,11 +577,16 @@
         renderDaysList();
       });
 
-      const fromInput = card.querySelector('.time-from');
-      const toInput = card.querySelector('.time-to');
-      if (fromInput && toInput) {
-        fromInput.addEventListener('change', (e) => { av.from = e.target.value; });
-        toInput.addEventListener('change', (e) => { av.to = e.target.value; });
+      const fromSelect = card.querySelector('.time-from');
+      const toSelect = card.querySelector('.time-to');
+      if (fromSelect && toSelect) {
+        fromSelect.addEventListener('change', (e) => {
+          av.from = e.target.value;
+          av.to = clampEndTime(av.to, av.from);
+          const fromM = toShopMin(av.from);
+          toSelect.innerHTML = buildTimeOptionsHtml(fromM + TIME_STEP_MIN, SHOP_CLOSE_MIN, av.to);
+        });
+        toSelect.addEventListener('change', (e) => { av.to = e.target.value; });
       }
 
       daysListEl.appendChild(card);
@@ -908,21 +946,32 @@
     modalAvailBanner.className = `availability-banner avail-tag ${avInfo.cls}`;
     modalAvailBanner.textContent = `Δήλωση υπαλλήλου: ${avInfo.text}`;
 
+    let initialFrom;
+    let initialTo;
     if (existing) {
-      shiftFromInput.value = existing.from;
-      shiftToInput.value = existing.to;
+      initialFrom = clampStartTime(existing.from);
+      initialTo = clampEndTime(existing.to, initialFrom);
       shiftUncertainInput.checked = Boolean(existing.uncertain);
       modalRemoveBtn.hidden = false;
     } else {
       const firstWin = avInfo.windows[0];
-      shiftFromInput.value = firstWin ? firstWin.from : '17:00';
-      shiftToInput.value = firstWin ? firstWin.to : '01:00';
+      initialFrom = clampStartTime(firstWin ? firstWin.from : '17:00');
+      initialTo = clampEndTime(firstWin ? firstWin.to : '01:00', initialFrom);
       shiftUncertainInput.checked = false;
       modalRemoveBtn.hidden = true;
     }
 
+    shiftFromInput.innerHTML = buildTimeOptionsHtml(SHOP_OPEN_MIN, SHOP_CLOSE_MIN - TIME_STEP_MIN, initialFrom);
+    shiftToInput.innerHTML = buildTimeOptionsHtml(toShopMin(initialFrom) + TIME_STEP_MIN, SHOP_CLOSE_MIN, initialTo);
+
     shiftModal.hidden = false;
   }
+
+  shiftFromInput.addEventListener('change', () => {
+    const newFrom = shiftFromInput.value;
+    const newTo = clampEndTime(shiftToInput.value, newFrom);
+    shiftToInput.innerHTML = buildTimeOptionsHtml(toShopMin(newFrom) + TIME_STEP_MIN, SHOP_CLOSE_MIN, newTo);
+  });
 
   function closeShiftModal() {
     shiftModal.hidden = true;
