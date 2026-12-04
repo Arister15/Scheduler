@@ -213,7 +213,10 @@
         <form id="shift-modal-form" class="modal-body">
           <div class="time-row">
             <div class="form-group">
-              <label for="shift-from-h">Έναρξη</label>
+              <div class="label-with-action">
+                <label for="shift-from-h">Έναρξη</label>
+                <button type="button" class="quick-time-btn" id="btn-preset-open">Άνοιγμα</button>
+              </div>
               <div class="dual-time">
                 <select id="shift-from-h" aria-label="Ώρα έναρξης"></select>
                 <span class="time-colon">:</span>
@@ -221,7 +224,10 @@
               </div>
             </div>
             <div class="form-group">
-              <label for="shift-to-h">Λήξη</label>
+              <div class="label-with-action">
+                <label for="shift-to-h">Λήξη</label>
+                <button type="button" class="quick-time-btn" id="btn-preset-close">Κλείσιμο</button>
+              </div>
               <div class="dual-time">
                 <select id="shift-to-h" aria-label="Ώρα λήξης"></select>
                 <span class="time-colon">:</span>

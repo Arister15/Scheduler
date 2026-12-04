@@ -372,7 +372,17 @@
       syncAll();
     };
 
-    return () => ({ from: curFrom, to: curTo });
+    return {
+      get: () => ({ from: curFrom, to: curTo }),
+      setFrom: (val) => {
+        curFrom = clampStartTime(val);
+        syncAll();
+      },
+      setTo: (val) => {
+        curTo = clampEndTime(val, curFrom);
+        syncAll();
+      }
+    };
   }
 
   function formatShiftLabel(shift, separator = ' – ') {
@@ -491,7 +501,7 @@
   const shiftToM = document.getElementById('shift-to-m');
   const shiftUncertainInput = document.getElementById('shift-uncertain');
   const modalRemoveBtn = document.getElementById('modal-remove-shift-btn');
-  let getModalTimes = () => ({ from: '17:00', to: '01:00' });
+  let modalTimeCtrl = { get: () => ({ from: '17:00', to: '01:00' }), setFrom: () => {}, setTo: () => {} };
 
   const toastEl = document.getElementById('toast');
   let toastTimer = null;
@@ -1056,7 +1066,7 @@
       modalRemoveBtn.hidden = true;
     }
 
-    getModalTimes = wireDualTimePair(
+    modalTimeCtrl = wireDualTimePair(
       shiftFromH,
       shiftFromM,
       shiftToH,
@@ -1067,6 +1077,14 @@
 
     shiftModal.hidden = false;
   }
+
+  document.getElementById('btn-preset-open').addEventListener('click', () => {
+    modalTimeCtrl.setFrom(getShopBounds().openTime);
+  });
+
+  document.getElementById('btn-preset-close').addEventListener('click', () => {
+    modalTimeCtrl.setTo(getShopBounds().closeTime);
+  });
 
   function closeShiftModal() {
     shiftModal.hidden = true;
@@ -1084,7 +1102,7 @@
     if (!modalTarget) return;
     const { empId, dayId } = modalTarget;
     if (!appData.schedule[empId]) appData.schedule[empId] = {};
-    const { from, to } = getModalTimes();
+    const { from, to } = modalTimeCtrl.get();
     appData.schedule[empId][dayId] = {
       from,
       to,
