@@ -462,6 +462,13 @@
     };
   }
 
+  function getDayEvents(dayId) {
+    const raw = appData?.events?.[dayId];
+    if (!raw) return [];
+    const list = Array.isArray(raw) ? raw : [raw];
+    return [...list].sort((a, b) => toShopMin(a.from) - toShopMin(b.from));
+  }
+
   function formatEventSummary(ev) {
     const typeLbl = ev.type === 'party' ? 'Party' : 'Privé';
     const pplLbl = ev.type === 'prive' && ev.ppl ? `${ev.ppl}ppl` : '';
@@ -622,6 +629,7 @@
 
   const eventModal = document.getElementById('event-modal');
   const eventModalTitle = document.getElementById('event-modal-title');
+  const eventExistingList = document.getElementById('event-existing-list');
   const eventModalForm = document.getElementById('event-modal-form');
   const eventFromH = document.getElementById('event-from-h');
   const eventFromM = document.getElementById('event-from-m');
@@ -632,6 +640,7 @@
   const eventPplInput = document.getElementById('event-ppl-input');
   const eventModalRemoveBtn = document.getElementById('event-modal-remove-btn');
   let eventModalDayId = null;
+  let eventEditingId = null;
   let eventModalType = 'prive';
   let eventTimeCtrl = { get: () => ({ from: '18:00', to: '20:00' }) };
 
@@ -1118,15 +1127,22 @@
       <tbody>
     `;
 
-    const hasAnyEvent = DAYS.some((d) => Boolean(appData.events?.[d.id]));
-    if (hasAnyEvent) {
-      html += `<tr class="events-row"><td>EVENTS</td>`;
+    const dayEventsMap = {};
+    let maxEventsInDay = 0;
+    DAYS.forEach((d) => {
+      const list = getDayEvents(d.id);
+      dayEventsMap[d.id] = list;
+      if (list.length > maxEventsInDay) maxEventsInDay = list.length;
+    });
+
+    for (let r = 0; r < maxEventsInDay; r++) {
+      html += `<tr class="events-row"><td>${r === 0 ? 'EVENTS' : ''}</td>`;
       DAYS.forEach((d) => {
-        const ev = appData.events?.[d.id];
+        const ev = dayEventsMap[d.id][r];
         if (ev) {
           html += `
             <td class="day-cell">
-              <button type="button" class="event-cell-pill" data-event-day="${d.id}">
+              <button type="button" class="event-cell-pill" data-event-day="${d.id}" data-event-id="${ev.id || ''}">
                 <span>${formatEventSummary(ev)}</span>
                 <span>${ev.from}–${ev.to}</span>
               </button>
@@ -1225,7 +1241,10 @@
 
     scheduleTable.querySelectorAll('[data-event-day]').forEach((el) => {
       el.addEventListener('click', () => {
-        openEventModal(el.getAttribute('data-event-day'));
+        openEventModal(
+          el.getAttribute('data-event-day'),
+          el.getAttribute('data-event-id') || null
+        );
       });
     });
 
@@ -1439,13 +1458,61 @@
     });
   });
 
-  function openEventModal(dayId) {
+  function renderEventExistingList() {
+    if (!eventModalDayId) return;
+    const list = getDayEvents(eventModalDayId);
+    eventExistingList.innerHTML = '';
+    if (list.length === 0) {
+      eventExistingList.hidden = true;
+      return;
+    }
+    eventExistingList.hidden = false;
+
+    list.forEach((ev, idx) => {
+      const evId = ev.id || `legacy_${idx}`;
+      if (!ev.id) ev.id = evId;
+      const item = document.createElement('div');
+      item.className = `event-existing-item${eventEditingId === evId ? ' editing' : ''}`;
+      item.innerHTML = `
+        <button type="button" class="event-existing-btn">${formatEventSummary(ev)} (${ev.from}–${ev.to})</button>
+        <button type="button" class="btn btn-danger-ghost btn-sm" aria-label="Διαγραφή">×</button>
+      `;
+
+      item.querySelector('.event-existing-btn').addEventListener('click', () => {
+        openEventModal(eventModalDayId, evId);
+      });
+
+      item.querySelector('.btn-danger-ghost').addEventListener('click', () => {
+        const updated = getDayEvents(eventModalDayId).filter((x) => x.id !== evId);
+        if (updated.length > 0) appData.events[eventModalDayId] = updated;
+        else delete appData.events[eventModalDayId];
+        saveData(appData);
+        if (eventEditingId === evId) {
+          openEventModal(eventModalDayId, null);
+        } else {
+          renderEventExistingList();
+        }
+        renderManagerView();
+        showToast('Το event αφαιρέθηκε');
+      });
+
+      eventExistingList.appendChild(item);
+    });
+  }
+
+  function openEventModal(dayId, editId = null) {
     const day = DAYS.find((d) => d.id === dayId);
     if (!day) return;
     eventModalDayId = dayId;
-    eventModalTitle.textContent = `Event — ${day.label}`;
+    eventModalTitle.textContent = `Events — ${day.label}`;
 
-    const existing = appData.events?.[dayId];
+    const list = getDayEvents(dayId);
+    list.forEach((ev, i) => { if (!ev.id) ev.id = `ev_${dayId}_${i}`; });
+    if (list.length > 0) appData.events[dayId] = list;
+
+    const existing = editId ? list.find((e) => e.id === editId) : null;
+    eventEditingId = existing ? existing.id : null;
+
     const { openMin, closeMin } = getShopBounds();
     const defaultFrom = fromShopMin(Math.round((openMin + (closeMin - openMin) * 0.55) / TIME_STEP_MIN) * TIME_STEP_MIN);
     const defaultTo = fromShopMin(Math.min(closeMin, toShopMin(defaultFrom) + 120));
@@ -1464,12 +1531,14 @@
       eventTimeCtrl = wireDualTimePair(eventFromH, eventFromM, eventToH, eventToM, defaultFrom, defaultTo);
     }
 
+    renderEventExistingList();
     eventModal.hidden = false;
   }
 
   function closeEventModal() {
     eventModal.hidden = true;
     eventModalDayId = null;
+    eventEditingId = null;
   }
 
   document.getElementById('event-modal-close-btn').addEventListener('click', closeEventModal);
@@ -1483,13 +1552,22 @@
     if (!eventModalDayId) return;
     if (!appData.events) appData.events = {};
     const { from, to } = eventTimeCtrl.get();
-    appData.events[eventModalDayId] = {
+    const list = getDayEvents(eventModalDayId);
+
+    const entry = {
+      id: eventEditingId || `ev_${Date.now()}`,
       type: eventModalType,
       from,
       to,
       title: eventTitleInput.value.trim(),
       ppl: eventModalType === 'prive' ? eventPplInput.value.trim() : ''
     };
+
+    const nextList = eventEditingId
+      ? list.map((x) => (x.id === eventEditingId ? entry : x))
+      : [...list, entry];
+
+    appData.events[eventModalDayId] = nextList.sort((a, b) => toShopMin(a.from) - toShopMin(b.from));
     saveData(appData);
     closeEventModal();
     renderManagerView();
@@ -1497,8 +1575,10 @@
   });
 
   eventModalRemoveBtn.addEventListener('click', () => {
-    if (!eventModalDayId) return;
-    if (appData.events) delete appData.events[eventModalDayId];
+    if (!eventModalDayId || !eventEditingId) return;
+    const updated = getDayEvents(eventModalDayId).filter((x) => x.id !== eventEditingId);
+    if (updated.length > 0) appData.events[eventModalDayId] = updated;
+    else delete appData.events[eventModalDayId];
     saveData(appData);
     closeEventModal();
     renderManagerView();
@@ -1513,8 +1593,10 @@
 
     const dayBlocks = DAYS.map((day) => {
       const dayUpper = toGreekUpper(day.label);
-      const ev = appData.events?.[day.id];
-      const evLabel = ev ? `${formatEventSummary(ev)} ${ev.from} - ${ev.to}` : '';
+      const evList = getDayEvents(day.id);
+      const evLabel = evList.length > 0
+        ? evList.map((ev) => `${formatEventSummary(ev)} ${ev.from} - ${ev.to}`).join(' , ')
+        : '';
 
       const byStartTime = new Map();
 
@@ -1530,7 +1612,7 @@
       );
 
       if (sortedTimes.length === 0) {
-        return ev ? `${dayUpper} (${evLabel}) : Ρεπό.` : `${dayUpper} : Ρεπό.`;
+        return evLabel ? `${dayUpper} (${evLabel}) : Ρεπό.` : `${dayUpper} : Ρεπό.`;
       }
 
       const lines = sortedTimes.map((startTime, idx) => {
@@ -1541,11 +1623,11 @@
           }
           return name;
         });
-        const prefix = (idx === 0 && !ev) ? `${dayUpper} ${startTime}` : `${startTime}`;
+        const prefix = (idx === 0 && !evLabel) ? `${dayUpper} ${startTime}` : `${startTime}`;
         return `${prefix} : ${people.join(' , ')}.`;
       });
 
-      if (ev) {
+      if (evLabel) {
         return `${dayUpper} (${evLabel})\n${lines.join('\n')}`;
       }
       return lines.join('\n');
@@ -1595,10 +1677,16 @@
     const groupH = 34;
     const rowH = 48;
 
-    const hasAnyEvent = DAYS.some((d) => Boolean(appData.events?.[d.id]));
-    const eventsRowH = hasAnyEvent ? 44 : 0;
+    const dayEventsMap = {};
+    let maxEventsInDay = 0;
+    DAYS.forEach((d) => {
+      const list = getDayEvents(d.id);
+      dayEventsMap[d.id] = list;
+      if (list.length > maxEventsInDay) maxEventsInDay = list.length;
+    });
+    const eventsRowH = 44;
 
-    let totalRowsH = titleH + headerH + eventsRowH;
+    let totalRowsH = titleH + headerH + maxEventsInDay * eventsRowH;
     rolesToShow.forEach((role) => {
       const emps = appData.employees.filter((e) => e.role === role.id);
       totalRowsH += groupH + emps.length * rowH;
@@ -1644,8 +1732,8 @@
     });
     y += headerH;
 
-    // Events Row inside table (matching Manager UI)
-    if (hasAnyEvent) {
+    // Events Rows inside table (sorted chronologically per day, earliest on top)
+    for (let r = 0; r < maxEventsInDay; r++) {
       ctx.fillStyle = '#18141f';
       ctx.fillRect(padX, y, tableW, eventsRowH);
       ctx.strokeStyle = 'rgba(192, 132, 252, 0.25)';
@@ -1654,14 +1742,16 @@
       ctx.lineTo(padX + tableW, y + eventsRowH);
       ctx.stroke();
 
-      ctx.fillStyle = '#c084fc';
-      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('EVENTS', padX + 14, y + eventsRowH / 2);
+      if (r === 0) {
+        ctx.fillStyle = '#c084fc';
+        ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('EVENTS', padX + 14, y + eventsRowH / 2);
+      }
 
       DAYS.forEach((day, dIdx) => {
         const cellX = padX + nameColW + dIdx * dayColW;
-        const ev = appData.events?.[day.id];
+        const ev = dayEventsMap[day.id][r];
         if (!ev) return;
 
         drawRoundedRect(ctx, cellX + 8, y + 6, dayColW - 16, eventsRowH - 12, 7);

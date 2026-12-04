@@ -1125,6 +1125,42 @@ select:focus {
   box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.45);
 }
 
+.event-existing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.event-existing-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(168, 85, 247, 0.12);
+  border: 1px solid rgba(192, 132, 252, 0.28);
+}
+
+.event-existing-btn {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: #f3e8ff;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.event-existing-item.editing {
+  border-color: var(--accent);
+  background: rgba(212, 163, 115, 0.12);
+}
+
 .schedule-table th:first-child,
 .schedule-table td:first-child {
   position: sticky;
