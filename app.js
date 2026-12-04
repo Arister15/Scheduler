@@ -1,0 +1,829 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'shiftflow_data_v1';
+  const MANAGER_CODE = '8351';
+
+  const DAYS = [
+    { id: 'mon', label: 'Δευτέρα', short: 'Δευ' },
+    { id: 'tue', label: 'Τρίτη', short: 'Τρί' },
+    { id: 'wed', label: 'Τετάρτη', short: 'Τετ' },
+    { id: 'thu', label: 'Πέμπτη', short: 'Πέμ' },
+    { id: 'fri', label: 'Παρασκευή', short: 'Παρ' },
+    { id: 'sat', label: 'Σάββατο', short: 'Σάβ' },
+    { id: 'sun', label: 'Κυριακή', short: 'Κυρ' }
+  ];
+
+  const ROLES = [
+    { id: 'bar', label: 'Bar' },
+    { id: 'service', label: 'Service' },
+    { id: 'ypodoxi', label: 'Υποδοχή' }
+  ];
+
+  // Seed data: Άρης is the primary employee in Bar (ναυτολογημένος).
+  // 4 more random employees in Bar + 5 in Service + 5 in Υποδοχή for testing Manager view.
+  function createSeedData() {
+    const seedEmployees = [
+      // Bar (5)
+      {
+        id: 'aris',
+        name: 'Άρης',
+        role: 'bar',
+        insured: true,
+        desiredShifts: 5,
+        availability: {
+          mon: { mode: 'available_all', from: '18:00', to: '02:00' },
+          tue: { mode: 'available_hours', from: '19:00', to: '03:00' },
+          wed: { mode: 'unavailable_all', from: '18:00', to: '02:00' },
+          thu: { mode: 'available_all', from: '18:00', to: '02:00' },
+          fri: { mode: 'available_all', from: '18:00', to: '03:00' },
+          sat: { mode: 'available_all', from: '18:00', to: '03:00' },
+          sun: { mode: 'unavailable_hours', from: '09:00', to: '15:00' }
+        }
+      },
+      {
+        id: 'bar_2',
+        name: 'Νίκος Παπαδόπουλος',
+        role: 'bar',
+        insured: true,
+        desiredShifts: 4,
+        availability: randomWeek(1)
+      },
+      {
+        id: 'bar_3',
+        name: 'Γιάννης Κωστόπουλος',
+        role: 'bar',
+        insured: false,
+        desiredShifts: 3,
+        availability: randomWeek(2)
+      },
+      {
+        id: 'bar_4',
+        name: 'Μάριος Αλεξίου',
+        role: 'bar',
+        insured: true,
+        desiredShifts: 5,
+        availability: randomWeek(3)
+      },
+      {
+        id: 'bar_5',
+        name: 'Κώστας Δημητρίου',
+        role: 'bar',
+        insured: false,
+        desiredShifts: 4,
+        availability: randomWeek(4)
+      },
+
+      // Service (5)
+      {
+        id: 'srv_1',
+        name: 'Ελένη Γεωργίου',
+        role: 'service',
+        insured: true,
+        desiredShifts: 5,
+        availability: randomWeek(5)
+      },
+      {
+        id: 'srv_2',
+        name: 'Σοφία Νικολάου',
+        role: 'service',
+        insured: true,
+        desiredShifts: 4,
+        availability: randomWeek(6)
+      },
+      {
+        id: 'srv_3',
+        name: 'Δημήτρης Βλάχος',
+        role: 'service',
+        insured: false,
+        desiredShifts: 3,
+        availability: randomWeek(7)
+      },
+      {
+        id: 'srv_4',
+        name: 'Κατερίνα Μακρή',
+        role: 'service',
+        insured: true,
+        desiredShifts: 4,
+        availability: randomWeek(8)
+      },
+      {
+        id: 'srv_5',
+        name: 'Πέτρος Οικονόμου',
+        role: 'service',
+        insured: false,
+        desiredShifts: 5,
+        availability: randomWeek(9)
+      },
+
+      // Υποδοχή (5)
+      {
+        id: 'ypo_1',
+        name: 'Μαρία Αντωνίου',
+        role: 'ypodoxi',
+        insured: true,
+        desiredShifts: 5,
+        availability: randomWeek(10)
+      },
+      {
+        id: 'ypo_2',
+        name: 'Άννα Καραγιάννη',
+        role: 'ypodoxi',
+        insured: true,
+        desiredShifts: 4,
+        availability: randomWeek(11)
+      },
+      {
+        id: 'ypo_3',
+        name: 'Χριστίνα Λάμπρου',
+        role: 'ypodoxi',
+        insured: false,
+        desiredShifts: 3,
+        availability: randomWeek(12)
+      },
+      {
+        id: 'ypo_4',
+        name: 'Βασιλική Σταμάτη',
+        role: 'ypodoxi',
+        insured: true,
+        desiredShifts: 4,
+        availability: randomWeek(13)
+      },
+      {
+        id: 'ypo_5',
+        name: 'Ειρήνη Παναγιώτου',
+        role: 'ypodoxi',
+        insured: false,
+        desiredShifts: 3,
+        availability: randomWeek(14)
+      }
+    ];
+
+    return {
+      employees: seedEmployees,
+      schedule: {} // { [empId]: { [dayId]: { from: '19:00', to: '03:00' } } }
+    };
+  }
+
+  function randomWeek(seedOffset) {
+    const presets = [
+      { mode: 'available_all', from: '18:00', to: '02:00' },
+      { mode: 'available_hours', from: '18:00', to: '01:00' },
+      { mode: 'available_hours', from: '20:00', to: '03:00' },
+      { mode: 'unavailable_all', from: '18:00', to: '02:00' },
+      { mode: 'unavailable_hours', from: '09:00', to: '16:00' },
+      { mode: 'available_all', from: '19:00', to: '03:00' },
+      { mode: 'unavailable_hours', from: '12:00', to: '18:00' }
+    ];
+    const week = {};
+    DAYS.forEach((day, idx) => {
+      const pick = presets[(idx * 3 + seedOffset * 5) % presets.length];
+      week[day.id] = { ...pick };
+    });
+    return week;
+  }
+
+  function loadData() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.employees) && parsed.schedule) {
+          return parsed;
+        }
+      }
+    } catch (e) {}
+    const fresh = createSeedData();
+    saveData(fresh);
+    return fresh;
+  }
+
+  function saveData(data) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (e) {}
+  }
+
+  function normalizeGreek(str) {
+    return str
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+  }
+
+  function roleLabel(roleId) {
+    const found = ROLES.find((r) => r.id === roleId);
+    return found ? found.label : roleId;
+  }
+
+  function formatAvailability(av) {
+    if (!av) return { text: 'Δεν έχει δηλωθεί', cls: 'avail-none' };
+    switch (av.mode) {
+      case 'available_all':
+        return { text: 'Μπορεί όλη μέρα', cls: 'avail-all' };
+      case 'available_hours':
+        return { text: `Μπορεί ${av.from} – ${av.to}`, cls: 'avail-hours' };
+      case 'unavailable_hours':
+        return { text: `Δεν μπορεί ${av.from} – ${av.to}`, cls: 'avail-partial-no' };
+      case 'unavailable_all':
+      default:
+        return { text: 'Δεν μπορεί', cls: 'avail-none' };
+    }
+  }
+
+  // App State
+  let appData = loadData();
+  let currentUserId = null; // employee id or 'MANAGER'
+  let draftAvailability = null;
+  let draftDesiredShifts = 5;
+
+  let mgrTab = 'daily'; // 'daily' | 'matrix'
+  let mgrRoleFilter = 'all'; // 'all' | 'bar' | 'service' | 'ypodoxi'
+  let mgrSelectedDay = 'mon';
+  let modalTarget = null; // { empId, dayId }
+
+  // DOM Elements
+  const loginView = document.getElementById('login-view');
+  const employeeView = document.getElementById('employee-view');
+  const managerView = document.getElementById('manager-view');
+
+  const loginForm = document.getElementById('login-form');
+  const loginInput = document.getElementById('login-input');
+  const loginError = document.getElementById('login-error');
+
+  const empAvatar = document.getElementById('emp-avatar');
+  const empName = document.getElementById('emp-name');
+  const empRole = document.getElementById('emp-role');
+  const empInsured = document.getElementById('emp-insured');
+  const shiftsValueEl = document.getElementById('shifts-value');
+  const shiftPillsEl = document.getElementById('shift-pills');
+  const daysListEl = document.getElementById('days-list');
+
+  const mgrDaySelector = document.getElementById('mgr-day-selector');
+  const mgrDailyContent = document.getElementById('mgr-daily-content');
+  const mgrDailyPanel = document.getElementById('mgr-daily-panel');
+  const mgrMatrixPanel = document.getElementById('mgr-matrix-panel');
+  const scheduleTable = document.getElementById('schedule-table');
+
+  const shiftModal = document.getElementById('shift-modal');
+  const modalTitle = document.getElementById('modal-title');
+  const modalSubtitle = document.getElementById('modal-subtitle');
+  const modalAvailBanner = document.getElementById('modal-availability-banner');
+  const shiftModalForm = document.getElementById('shift-modal-form');
+  const shiftFromInput = document.getElementById('shift-from');
+  const shiftToInput = document.getElementById('shift-to');
+  const modalRemoveBtn = document.getElementById('modal-remove-shift-btn');
+
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.hidden = true;
+    }, 2600);
+  }
+
+  function switchView(viewName) {
+    loginView.hidden = viewName !== 'login';
+    employeeView.hidden = viewName !== 'employee';
+    managerView.hidden = viewName !== 'manager';
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  // Login Logic
+  function attemptLogin(rawInput) {
+    const cleaned = rawInput.trim();
+    loginError.hidden = true;
+
+    if (!cleaned) {
+      loginError.textContent = 'Παρακαλώ πληκτρολόγησε το όνομά σου ή τον κωδικό.';
+      loginError.hidden = false;
+      return;
+    }
+
+    if (cleaned === MANAGER_CODE) {
+      currentUserId = 'MANAGER';
+      renderManagerView();
+      switchView('manager');
+      return;
+    }
+
+    const norm = normalizeGreek(cleaned);
+    const emp = appData.employees.find((e) => normalizeGreek(e.name) === norm);
+
+    if (!emp) {
+      loginError.textContent = 'Δεν βρέθηκε υπάλληλος με αυτό το όνομα. Δοκίμασε «Άρης» ή «8351».';
+      loginError.hidden = false;
+      return;
+    }
+
+    currentUserId = emp.id;
+    draftDesiredShifts = emp.desiredShifts;
+    draftAvailability = JSON.parse(JSON.stringify(emp.availability));
+    renderEmployeeView(emp);
+    switchView('employee');
+  }
+
+  loginForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    attemptLogin(loginInput.value);
+  });
+
+  document.querySelectorAll('[data-quick-login]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = btn.getAttribute('data-quick-login');
+      loginInput.value = val;
+      attemptLogin(val);
+    });
+  });
+
+  // Logout
+  function logout() {
+    currentUserId = null;
+    loginInput.value = '';
+    loginError.hidden = true;
+    switchView('login');
+  }
+
+  document.getElementById('emp-logout-btn').addEventListener('click', logout);
+  document.getElementById('mgr-logout-btn').addEventListener('click', logout);
+
+  // Employee View Rendering
+  function renderEmployeeView(emp) {
+    empAvatar.textContent = emp.name.charAt(0).toUpperCase();
+    empName.textContent = emp.name;
+    empRole.textContent = roleLabel(emp.role);
+
+    if (emp.insured) {
+      empInsured.textContent = 'Ναυτολογημένος';
+      empInsured.className = 'badge badge-insured-yes';
+    } else {
+      empInsured.textContent = 'Μη ναυτολογημένος';
+      empInsured.className = 'badge badge-insured-no';
+    }
+
+    renderShiftsStepper();
+    renderDaysList();
+  }
+
+  function renderShiftsStepper() {
+    shiftsValueEl.textContent = draftDesiredShifts;
+    shiftPillsEl.innerHTML = '';
+    for (let i = 1; i <= 7; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `shift-pill${draftDesiredShifts === i ? ' active' : ''}`;
+      btn.textContent = i;
+      btn.addEventListener('click', () => {
+        draftDesiredShifts = i;
+        renderShiftsStepper();
+      });
+      shiftPillsEl.appendChild(btn);
+    }
+  }
+
+  document.getElementById('shifts-minus').addEventListener('click', () => {
+    if (draftDesiredShifts > 1) {
+      draftDesiredShifts--;
+      renderShiftsStepper();
+    }
+  });
+
+  document.getElementById('shifts-plus').addEventListener('click', () => {
+    if (draftDesiredShifts < 7) {
+      draftDesiredShifts++;
+      renderShiftsStepper();
+    }
+  });
+
+  function renderDaysList() {
+    daysListEl.innerHTML = '';
+
+    DAYS.forEach((day) => {
+      const av = draftAvailability[day.id];
+      const isCan = av.mode === 'available_all' || av.mode === 'available_hours';
+      const isAllDay = av.mode === 'available_all' || av.mode === 'unavailable_all';
+
+      let cardStateClass = 'state-available';
+      if (av.mode === 'unavailable_all') cardStateClass = 'state-unavailable';
+      if (av.mode === 'unavailable_hours') cardStateClass = 'state-partial-unavailable';
+
+      const card = document.createElement('div');
+      card.className = `card day-card ${cardStateClass}`;
+
+      card.innerHTML = `
+        <div class="day-card-top">
+          <span class="day-name">${day.label}</span>
+          <div class="segmented" role="group" aria-label="${day.label}">
+            <button type="button" class="seg-btn ${isCan ? 'active-can' : ''}" data-action="can">Μπορώ</button>
+            <button type="button" class="seg-btn ${!isCan ? 'active-cannot' : ''}" data-action="cannot">Δεν μπορώ</button>
+          </div>
+        </div>
+        <div class="day-card-sub">
+          <div class="sub-mode-row">
+            <span class="time-range-label">${isCan ? 'Διάρκεια:' : 'Εύρος:'}</span>
+            <div class="sub-mode-pills">
+              <button type="button" class="sub-pill ${isAllDay ? 'active' : ''}" data-sub="all">Όλη μέρα</button>
+              <button type="button" class="sub-pill ${!isAllDay ? 'active' : ''}" data-sub="hours">
+                ${isCan ? 'Συγκεκριμένες ώρες' : 'Μόνο κάποιες ώρες'}
+              </button>
+            </div>
+          </div>
+          ${!isAllDay ? `
+            <div class="time-range-box">
+              <span class="time-range-label">${isCan ? 'Μπορώ από' : 'Δεν μπορώ από'}</span>
+              <div class="time-inputs">
+                <input type="time" class="time-from" value="${av.from}">
+                <span>έως</span>
+                <input type="time" class="time-to" value="${av.to}">
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      card.querySelector('[data-action="can"]').addEventListener('click', () => {
+        if (!isCan) {
+          av.mode = 'available_all';
+          renderDaysList();
+        }
+      });
+
+      card.querySelector('[data-action="cannot"]').addEventListener('click', () => {
+        if (isCan) {
+          av.mode = 'unavailable_all';
+          renderDaysList();
+        }
+      });
+
+      card.querySelector('[data-sub="all"]').addEventListener('click', () => {
+        av.mode = isCan ? 'available_all' : 'unavailable_all';
+        renderDaysList();
+      });
+
+      card.querySelector('[data-sub="hours"]').addEventListener('click', () => {
+        av.mode = isCan ? 'available_hours' : 'unavailable_hours';
+        renderDaysList();
+      });
+
+      const fromInput = card.querySelector('.time-from');
+      const toInput = card.querySelector('.time-to');
+      if (fromInput && toInput) {
+        fromInput.addEventListener('change', (e) => { av.from = e.target.value; });
+        toInput.addEventListener('change', (e) => { av.to = e.target.value; });
+      }
+
+      daysListEl.appendChild(card);
+    });
+  }
+
+  document.getElementById('save-availability-btn').addEventListener('click', () => {
+    const emp = appData.employees.find((e) => e.id === currentUserId);
+    if (!emp) return;
+    emp.desiredShifts = draftDesiredShifts;
+    emp.availability = JSON.parse(JSON.stringify(draftAvailability));
+    saveData(appData);
+    showToast('Η διαθεσιμότητα αποθηκεύτηκε!');
+  });
+
+  // Manager View Logic
+  function getAssignedShiftCount(empId) {
+    const empSched = appData.schedule[empId];
+    if (!empSched) return 0;
+    return Object.keys(empSched).length;
+  }
+
+  function renderManagerView() {
+    mgrDailyPanel.hidden = mgrTab !== 'daily';
+    mgrMatrixPanel.hidden = mgrTab !== 'matrix';
+
+    document.querySelectorAll('[data-mgr-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-mgr-tab') === mgrTab);
+    });
+
+    document.querySelectorAll('#role-filters .filter-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-role') === mgrRoleFilter);
+    });
+
+    if (mgrTab === 'daily') {
+      renderMgrDaySelector();
+      renderMgrDailyContent();
+    } else {
+      renderMgrMatrix();
+    }
+  }
+
+  document.querySelectorAll('[data-mgr-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mgrTab = btn.getAttribute('data-mgr-tab');
+      renderManagerView();
+    });
+  });
+
+  document.querySelectorAll('#role-filters .filter-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mgrRoleFilter = btn.getAttribute('data-role');
+      renderManagerView();
+    });
+  });
+
+  function renderMgrDaySelector() {
+    mgrDaySelector.innerHTML = '';
+    DAYS.forEach((day) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `day-pill${mgrSelectedDay === day.id ? ' active' : ''}`;
+      btn.textContent = day.label;
+      btn.addEventListener('click', () => {
+        mgrSelectedDay = day.id;
+        renderManagerView();
+      });
+      mgrDaySelector.appendChild(btn);
+    });
+  }
+
+  function renderMgrDailyContent() {
+    mgrDailyContent.innerHTML = '';
+    const rolesToShow = mgrRoleFilter === 'all'
+      ? ROLES
+      : ROLES.filter((r) => r.id === mgrRoleFilter);
+
+    rolesToShow.forEach((role) => {
+      const emps = appData.employees.filter((e) => e.role === role.id);
+      const section = document.createElement('div');
+      section.className = 'role-section';
+
+      const availCount = emps.filter((e) => e.availability[mgrSelectedDay]?.mode !== 'unavailable_all').length;
+
+      section.innerHTML = `
+        <div class="role-section-header">
+          <div class="role-section-title">
+            <h3>${role.label}</h3>
+            <span class="badge badge-role">${availCount}/${emps.length} διαθέσιμοι</span>
+          </div>
+        </div>
+        <div class="emp-grid"></div>
+      `;
+
+      const grid = section.querySelector('.emp-grid');
+      emps.forEach((emp) => {
+        const av = emp.availability[mgrSelectedDay];
+        const avInfo = formatAvailability(av);
+        const assignedCount = getAssignedShiftCount(emp.id);
+        const assignedShift = appData.schedule[emp.id]?.[mgrSelectedDay];
+
+        let counterCls = '';
+        if (assignedCount === emp.desiredShifts) counterCls = 'met';
+        else if (assignedCount > emp.desiredShifts) counterCls = 'over';
+
+        const card = document.createElement('div');
+        card.className = 'card emp-card';
+        card.innerHTML = `
+          <div class="emp-card-top">
+            <div>
+              <div class="emp-card-name">${emp.name}</div>
+              <div class="emp-card-meta">
+                <span class="badge ${emp.insured ? 'badge-insured-yes' : 'badge-insured-no'}">
+                  ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="avail-tag ${avInfo.cls}">${avInfo.text}</div>
+          <div class="emp-card-footer">
+            <span class="shifts-counter ${counterCls}">
+              Βάρδιες: ${assignedCount} / ${emp.desiredShifts} μεροκάματα
+            </span>
+            ${assignedShift
+              ? `<button type="button" class="assigned-chip">${assignedShift.from}–${assignedShift.to}</button>`
+              : `<button type="button" class="btn btn-secondary btn-sm">+ Βάρδια</button>`
+            }
+          </div>
+        `;
+
+        const actionBtn = card.querySelector('.emp-card-footer button');
+        actionBtn.addEventListener('click', () => openShiftModal(emp.id, mgrSelectedDay));
+        grid.appendChild(card);
+      });
+
+      mgrDailyContent.appendChild(section);
+    });
+  }
+
+  function renderMgrMatrix() {
+    const rolesToShow = mgrRoleFilter === 'all'
+      ? ROLES
+      : ROLES.filter((r) => r.id === mgrRoleFilter);
+
+    let html = `
+      <thead>
+        <tr>
+          <th>Υπάλληλος</th>
+          ${DAYS.map((d) => `<th>${d.short}</th>`).join('')}
+          <th>Μεροκάματα</th>
+        </tr>
+      </thead>
+      <tbody>
+    `;
+
+    rolesToShow.forEach((role) => {
+      const emps = appData.employees.filter((e) => e.role === role.id);
+      html += `<tr class="group-row"><td colspan="${DAYS.length + 2}">${role.label}</td></tr>`;
+
+      emps.forEach((emp) => {
+        const assignedCount = getAssignedShiftCount(emp.id);
+        let counterCls = '';
+        if (assignedCount === emp.desiredShifts) counterCls = 'met';
+        else if (assignedCount > emp.desiredShifts) counterCls = 'over';
+
+        html += `<tr>`;
+        html += `
+          <td>
+            <strong>${emp.name}</strong><br>
+            <span class="badge ${emp.insured ? 'badge-insured-yes' : 'badge-insured-no'}" style="margin-top:3px;">
+              ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}
+            </span>
+          </td>
+        `;
+
+        DAYS.forEach((day) => {
+          const av = emp.availability[day.id];
+          const shift = appData.schedule[emp.id]?.[day.id];
+          const isUnavail = av?.mode === 'unavailable_all';
+
+          let cellCls = 'cell-btn';
+          if (shift) cellCls += ' has-shift';
+          else if (isUnavail) cellCls += ' cell-unavail';
+
+          let label = '+';
+          let hint = '';
+          if (shift) {
+            label = `${shift.from}–${shift.to}`;
+          } else if (av?.mode === 'available_hours') {
+            label = 'Διαθέσιμος';
+            hint = `${av.from}–${av.to}`;
+          } else if (av?.mode === 'unavailable_hours') {
+            label = 'Όχι ώρες';
+            hint = `${av.from}–${av.to}`;
+          } else if (isUnavail) {
+            label = 'Κλειστό';
+          }
+
+          html += `
+            <td>
+              <button type="button" class="${cellCls}" data-cell-emp="${emp.id}" data-cell-day="${day.id}">
+                <span>${label}</span>
+                ${hint ? `<span class="cell-hint">${hint}</span>` : ''}
+              </button>
+            </td>
+          `;
+        });
+
+        html += `
+          <td>
+            <span class="shifts-counter ${counterCls}">
+              ${assignedCount} / ${emp.desiredShifts}
+            </span>
+          </td>
+        `;
+        html += `</tr>`;
+      });
+    });
+
+    html += `</tbody>`;
+    scheduleTable.innerHTML = html;
+
+    scheduleTable.querySelectorAll('[data-cell-emp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openShiftModal(
+          btn.getAttribute('data-cell-emp'),
+          btn.getAttribute('data-cell-day')
+        );
+      });
+    });
+  }
+
+  // Shift Assignment Modal
+  function openShiftModal(empId, dayId) {
+    const emp = appData.employees.find((e) => e.id === empId);
+    const day = DAYS.find((d) => d.id === dayId);
+    if (!emp || !day) return;
+
+    modalTarget = { empId, dayId };
+    const existing = appData.schedule[empId]?.[dayId];
+    const av = emp.availability[dayId];
+    const avInfo = formatAvailability(av);
+
+    modalTitle.textContent = `${emp.name} — ${day.label}`;
+    modalSubtitle.textContent = `${roleLabel(emp.role)} • ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}`;
+
+    modalAvailBanner.className = `availability-banner avail-tag ${avInfo.cls}`;
+    modalAvailBanner.textContent = `Δήλωση υπαλλήλου: ${avInfo.text}`;
+
+    if (existing) {
+      shiftFromInput.value = existing.from;
+      shiftToInput.value = existing.to;
+      modalRemoveBtn.hidden = false;
+    } else {
+      shiftFromInput.value = av?.mode === 'available_hours' ? av.from : '19:00';
+      shiftToInput.value = av?.mode === 'available_hours' ? av.to : '03:00';
+      modalRemoveBtn.hidden = true;
+    }
+
+    shiftModal.hidden = false;
+  }
+
+  function closeShiftModal() {
+    shiftModal.hidden = true;
+    modalTarget = null;
+  }
+
+  document.getElementById('modal-close-btn').addEventListener('click', closeShiftModal);
+  document.getElementById('modal-cancel-btn').addEventListener('click', closeShiftModal);
+  shiftModal.addEventListener('click', (e) => {
+    if (e.target === shiftModal) closeShiftModal();
+  });
+
+  shiftModalForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!modalTarget) return;
+    const { empId, dayId } = modalTarget;
+    if (!appData.schedule[empId]) appData.schedule[empId] = {};
+    appData.schedule[empId][dayId] = {
+      from: shiftFromInput.value,
+      to: shiftToInput.value
+    };
+    saveData(appData);
+    closeShiftModal();
+    renderManagerView();
+    showToast('Η βάρδια αποθηκεύτηκε');
+  });
+
+  modalRemoveBtn.addEventListener('click', () => {
+    if (!modalTarget) return;
+    const { empId, dayId } = modalTarget;
+    if (appData.schedule[empId]) {
+      delete appData.schedule[empId][dayId];
+      if (Object.keys(appData.schedule[empId]).length === 0) {
+        delete appData.schedule[empId];
+      }
+    }
+    saveData(appData);
+    closeShiftModal();
+    renderManagerView();
+    showToast('Η βάρδια αφαιρέθηκε');
+  });
+
+  // Export & Reset
+  document.getElementById('copy-schedule-btn').addEventListener('click', async () => {
+    let text = 'ΕΒΔΟΜΑΔΙΑΙΟ ΠΡΟΓΡΑΜΜΑ\n\n';
+    ROLES.forEach((role) => {
+      const emps = appData.employees.filter((e) => e.role === role.id);
+      text += `=== ${role.label.toUpperCase()} ===\n`;
+      emps.forEach((emp) => {
+        const shifts = DAYS
+          .map((d) => {
+            const s = appData.schedule[emp.id]?.[d.id];
+            return s ? `${d.short}: ${s.from}-${s.to}` : null;
+          })
+          .filter(Boolean);
+        text += `${emp.name}: ${shifts.length ? shifts.join(' | ') : 'Ρεπό / Χωρίς βάρδιες'}\n`;
+      });
+      text += '\n';
+    });
+
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Το πρόγραμμα αντιγράφηκε!');
+    } catch (e) {
+      showToast('Δεν ήταν δυνατή η αντιγραφή');
+    }
+  });
+
+  document.getElementById('print-schedule-btn').addEventListener('click', () => {
+    window.print();
+  });
+
+  document.getElementById('reset-demo-btn').addEventListener('click', () => {
+    appData = createSeedData();
+    saveData(appData);
+    renderManagerView();
+    showToast('Επαναφορά demo δεδομένων ολοκληρώθηκε');
+  });
+
+  // Service Worker Registration
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'APP_UPDATED') {
+        showToast('Νέα έκδοση διαθέσιμη — ανανέωσε τη σελίδα');
+      }
+    });
+  }
+})();
