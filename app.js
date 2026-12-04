@@ -2270,7 +2270,8 @@
       { from: openTime, to: closeTime }
     ];
 
-    appData.employees.forEach((emp) => {
+    appData.employees.forEach((emp, idx) => {
+      emp.availability = randomWeek(idx + Math.floor(Math.random() * 15));
       const availDays = DAYS.filter((d) => computeAvailableWindows(getEffectiveAvailability(emp, d.id)).length > 0);
       // Shuffle available days
       for (let i = availDays.length - 1; i > 0; i--) {
@@ -2296,6 +2297,7 @@
 
     appData.schedule = newSchedule;
     saveData(appData);
+    syncAllEmployeesToCloud(appData.employees);
     syncStateToCloud('schedule', { data: appData.schedule });
     syncAllLongTermToCloud(appData.longTermRequests);
     renderManagerView();
@@ -2316,6 +2318,15 @@
   function syncEmployeeToCloud(emp) {
     if (!db || !firebaseReady) return;
     db.collection('employees').doc(emp.id).set(emp, { merge: true }).catch(() => {});
+  }
+
+  function syncAllEmployeesToCloud(list) {
+    if (!db || !firebaseReady) return;
+    const batch = db.batch();
+    list.forEach((emp, idx) => {
+      batch.set(db.collection('employees').doc(emp.id), { ...emp, order: typeof emp.order === 'number' ? emp.order : idx }, { merge: true });
+    });
+    batch.commit().catch(() => {});
   }
 
   function deleteEmployeeFromCloud(empId) {
