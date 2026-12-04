@@ -845,21 +845,21 @@
         return `<div class="cov-seg cov-seg-${seg.level}" style="width:${seg.pct.toFixed(2)}%">${label}</div>`;
       }).join('');
 
-      const pillsHtml = segments.map((seg) => {
-        const txt = seg.level === 0
-          ? `${seg.from}–${seg.to}: Κενό (0)`
-          : seg.level === 1
-            ? `${seg.from}–${seg.to}: 1 ναυτ.`
-            : `${seg.from}–${seg.to}: 2+ ναυτ.`;
-        return `<span class="cov-pill cov-pill-${seg.level}">${txt}</span>`;
-      }).join('');
+      const pillsHtml = segments
+        .filter((seg) => seg.level < 2)
+        .map((seg) => {
+          const txt = seg.level === 0
+            ? `${seg.from}–${seg.to}: Κενό (0)`
+            : `${seg.from}–${seg.to}: 1 ναυτ.`;
+          return `<span class="cov-pill cov-pill-${seg.level}">${txt}</span>`;
+        }).join('');
 
       return `
         <div class="coverage-row">
           <div class="coverage-day">${day.short}</div>
           <div class="coverage-track-wrap">
             <div class="coverage-bar">${barHtml}</div>
-            <div class="coverage-pills">${pillsHtml}</div>
+            ${pillsHtml ? `<div class="coverage-pills">${pillsHtml}</div>` : ''}
           </div>
         </div>
       `;
