@@ -270,7 +270,9 @@ h3 { font-size: 0.98rem; font-weight: 600; color: var(--text); }
   height: 100%;
   object-fit: contain;
   display: block;
-  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.55));
+  filter:
+    drop-shadow(0 0 14px rgba(242, 156, 31, 0.38))
+    drop-shadow(0 10px 24px rgba(0, 0, 0, 0.55));
 }
 
 .brand-header .subtitle {
@@ -2090,11 +2092,13 @@ select:focus {
 }
 
 .topbar-tiki-logo {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
   flex-shrink: 0;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+  filter:
+    drop-shadow(0 0 10px rgba(242, 156, 31, 0.36))
+    drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
 }
 
 .btn-unsaved-pulse {

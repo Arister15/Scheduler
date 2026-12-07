@@ -724,7 +724,6 @@
   const managerPinInput = document.getElementById('manager-pin-input');
   const mgrPinError = document.getElementById('mgr-pin-error');
 
-  const empAvatar = document.getElementById('emp-avatar');
   const empName = document.getElementById('emp-name');
   const empRole = document.getElementById('emp-role');
   const empInsured = document.getElementById('emp-insured');
@@ -1069,7 +1068,6 @@
     };
 
     setAttr('emp-insured', 'title', isEn ? 'Set by management' : 'Ορίζεται από τη διεύθυνση');
-    setTxt('emp-user-sub', isEn ? 'Availability & weekly schedule' : 'Διαθεσιμότητα & εβδομαδιαίο πρόγραμμα');
     setTxt('emp-logout-btn', isEn ? 'Log out' : 'Έξοδος');
     setTxt('emp-tab-avail', isEn ? 'Availability' : 'Διαθεσιμότητα');
     setTxt('emp-tab-shifts-label', isEn ? 'My shifts' : 'Οι βάρδιές μου');
@@ -1273,7 +1271,6 @@
     applyEmployeeLanguage(isEn);
     hideSaveAvailabilityError();
 
-    empAvatar.textContent = emp.name.charAt(0).toUpperCase();
     empName.textContent = emp.name;
     empRole.textContent = roleLabel(emp.role, isEn);
 
