@@ -1019,6 +1019,34 @@
   const saveAvailErrorEl = document.getElementById('save-availability-error');
   const saveAvailBtn = document.getElementById('save-availability-btn');
 
+  function shiftsOverlap(shiftA, shiftB) {
+    if (!shiftA || !shiftB) return false;
+    const aStart = toShopMin(shiftA.from);
+    let aEnd = toShopMin(shiftA.to);
+    if (aEnd <= aStart) aEnd += 1440;
+    const bStart = toShopMin(shiftB.from);
+    let bEnd = toShopMin(shiftB.to);
+    if (bEnd <= bStart) bEnd += 1440;
+    return aStart < bEnd && bStart < aEnd;
+  }
+
+  function hasUnsavedAvailabilityChanges() {
+    const emp = appData.employees.find((e) => e.id === currentUserId);
+    if (!emp || !draftAvailability) return false;
+    if (draftDesiredShifts !== emp.desiredShifts) return true;
+    return DAYS.some((d) => {
+      const saved = emp.availability?.[d.id];
+      const draft = draftAvailability[d.id];
+      if (!saved || !draft) return true;
+      return saved.mode !== draft.mode || saved.from !== draft.from || saved.to !== draft.to;
+    });
+  }
+
+  function updateSaveButtonPulse() {
+    if (!saveAvailBtn) return;
+    saveAvailBtn.classList.toggle('btn-unsaved-pulse', hasUnsavedAvailabilityChanges());
+  }
+
   function hideSaveAvailabilityError() {
     if (!saveAvailErrorEl) return;
     saveAvailErrorEl.hidden = true;
@@ -1147,10 +1175,21 @@
 
         let coworkersHtml = '';
         if (myShift) {
+          const roleOrderMap = {
+            bar: { bar: 0, service: 1, ypodoxi: 2 },
+            service: { service: 0, bar: 1, ypodoxi: 2 },
+            ypodoxi: { ypodoxi: 0, bar: 1, service: 2 }
+          };
+          const rolePriority = roleOrderMap[emp.role] || { bar: 0, service: 1, ypodoxi: 2 };
+
           const coworkers = appData.employees
-            .filter((other) => other.id !== emp.id && pub.schedule?.[other.id]?.[day.id])
+            .filter((other) => other.id !== emp.id && shiftsOverlap(myShift, pub.schedule?.[other.id]?.[day.id]))
             .map((other) => ({ emp: other, shift: pub.schedule[other.id][day.id] }))
-            .sort((a, b) => toShopMin(a.shift.from) - toShopMin(b.shift.from) || a.emp.name.localeCompare(b.emp.name, 'el'));
+            .sort((a, b) => {
+              const rp = (rolePriority[a.emp.role] ?? 9) - (rolePriority[b.emp.role] ?? 9);
+              if (rp !== 0) return rp;
+              return toShopMin(a.shift.from) - toShopMin(b.shift.from) || a.emp.name.localeCompare(b.emp.name, 'el');
+            });
 
           const cwTitle = isEn
             ? `Working with you (${coworkers.length})`
@@ -1167,7 +1206,7 @@
                       <span class="coworker-time">${cs.from}–${cs.to}${cs.uncertain ? '?' : ''}</span>
                     </span>
                   `).join('')}</div>`
-                : `<span class="muted">${isEn ? 'No other staff scheduled' : 'Δεν έχει προγραμματιστεί άλλος υπάλληλος'}</span>`
+                : `<span class="muted">${isEn ? 'No overlapping shifts with other staff' : 'Δεν συμπίπτει η βάρδιά σου με άλλον συνάδελφο'}</span>`
               }
             </div>
           `;
@@ -1255,6 +1294,7 @@
     renderDaysList();
     renderEmpLongTermSection(emp.id);
     updateEmpTabState(emp);
+    updateSaveButtonPulse();
   }
 
   function renderEmpLongTermSection(empId) {
@@ -1341,6 +1381,7 @@
         draftDesiredShifts = i;
         hideSaveAvailabilityError();
         renderShiftsStepper();
+        updateSaveButtonPulse();
       });
       shiftPillsEl.appendChild(btn);
     }
@@ -1351,6 +1392,7 @@
       draftDesiredShifts--;
       hideSaveAvailabilityError();
       renderShiftsStepper();
+      updateSaveButtonPulse();
     }
   });
 
@@ -1359,6 +1401,7 @@
       draftDesiredShifts++;
       hideSaveAvailabilityError();
       renderShiftsStepper();
+      updateSaveButtonPulse();
     }
   });
 
@@ -1435,6 +1478,7 @@
             av.mode = 'available_all';
             hideSaveAvailabilityError();
             renderDaysList();
+            updateSaveButtonPulse();
           }
         });
 
@@ -1443,6 +1487,7 @@
             av.mode = 'unavailable_all';
             hideSaveAvailabilityError();
             renderDaysList();
+            updateSaveButtonPulse();
           }
         });
 
@@ -1450,12 +1495,14 @@
           av.mode = isCan ? 'available_all' : 'unavailable_all';
           hideSaveAvailabilityError();
           renderDaysList();
+          updateSaveButtonPulse();
         });
 
         card.querySelector('[data-sub="hours"]').addEventListener('click', () => {
           av.mode = isCan ? 'available_hours' : 'unavailable_hours';
           hideSaveAvailabilityError();
           renderDaysList();
+          updateSaveButtonPulse();
         });
 
         const fromH = card.querySelector('.time-from-h');
@@ -1467,6 +1514,7 @@
             av.from = newFrom;
             av.to = newTo;
             hideSaveAvailabilityError();
+            updateSaveButtonPulse();
           });
         }
       }
@@ -1503,6 +1551,7 @@
     emp.availability = JSON.parse(JSON.stringify(draftAvailability));
     saveData(appData);
     syncEmployeeToCloud(emp);
+    updateSaveButtonPulse();
     showToast(isEn ? 'Availability saved!' : 'Η διαθεσιμότητα αποθηκεύτηκε!');
   });
 
@@ -2790,15 +2839,48 @@
     showToast('Δημιουργήθηκαν τυχαίες διαθεσιμότητες!');
   });
 
+  const confirmModal = document.getElementById('confirm-modal');
+  const confirmModalSubtitle = document.getElementById('confirm-modal-subtitle');
+  const confirmModalMessage = document.getElementById('confirm-modal-message');
+  const confirmModalOkBtn = document.getElementById('confirm-modal-ok-btn');
+  let pendingConfirmAction = null;
+
+  function closeConfirmModal() {
+    if (confirmModal) confirmModal.hidden = true;
+    pendingConfirmAction = null;
+  }
+
+  if (confirmModal) {
+    document.getElementById('confirm-modal-close-btn').addEventListener('click', closeConfirmModal);
+    document.getElementById('confirm-modal-cancel-btn').addEventListener('click', closeConfirmModal);
+    confirmModal.addEventListener('click', (e) => {
+      if (e.target === confirmModal) closeConfirmModal();
+    });
+    confirmModalOkBtn.addEventListener('click', () => {
+      const fn = pendingConfirmAction;
+      closeConfirmModal();
+      if (typeof fn === 'function') fn();
+    });
+  }
+
   document.getElementById('reset-demo-btn').addEventListener('click', () => {
-    const wStart = getMgrWeekStart();
-    if (!appData.schedules) appData.schedules = {};
-    if (!appData.eventsByWeek) appData.eventsByWeek = {};
-    appData.schedules[wStart] = {};
-    appData.eventsByWeek[wStart] = {};
-    saveData(appData);
-    renderManagerView();
-    showToast(`Το πρόγραμμα (${formatWeekSpanLabel(getMgrWeekDates())}) καθαρίστηκε`);
+    const mgrWeekDates = getMgrWeekDates();
+    const wSpan = formatWeekSpanLabel(mgrWeekDates);
+    if (confirmModal) {
+      confirmModalSubtitle.textContent = `Εβδομάδα ${wSpan}`;
+      confirmModalMessage.textContent = `Θέλεις σίγουρα να διαγράψεις όλες τις βάρδιες και τα events για την εβδομάδα ${wSpan};`;
+      pendingConfirmAction = () => {
+        const wStart = getMgrWeekStart();
+        if (!appData.schedules) appData.schedules = {};
+        if (!appData.eventsByWeek) appData.eventsByWeek = {};
+        appData.schedules[wStart] = {};
+        appData.eventsByWeek[wStart] = {};
+        saveData(appData);
+        renderManagerView();
+        showToast(`Το πρόγραμμα (${wSpan}) καθαρίστηκε`);
+      };
+      confirmModal.hidden = false;
+    }
   });
 
   // Firebase Firestore Real-Time Sync Layer

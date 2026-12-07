@@ -2089,6 +2089,46 @@ select:focus {
   display: inline-block;
 }
 
+.topbar-tiki-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+}
+
+.btn-unsaved-pulse {
+  animation: savePulse 1.35s ease-in-out infinite;
+}
+
+@keyframes savePulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 2px rgba(255, 174, 56, 0.45), 0 6px 20px rgba(242, 156, 31, 0.35);
+  }
+  50% {
+    transform: scale(1.018);
+    box-shadow: 0 0 0 4px rgba(255, 174, 56, 0.9), 0 10px 30px rgba(242, 156, 31, 0.78);
+  }
+}
+
+.btn-danger-solid {
+  background: linear-gradient(135deg, #e64c3c, #b91c1c);
+  color: #faf6e8;
+  font-weight: 700;
+}
+
+.btn-danger-solid:hover {
+  filter: brightness(1.08);
+}
+
+.confirm-message {
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
 /* Print */
 @media print {
   .topbar,
