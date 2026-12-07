@@ -1306,19 +1306,7 @@
 
     empName.textContent = emp.name;
     empRole.textContent = roleLabel(emp.role, isEn);
-
-    if (emp.role === 'ypodoxi') {
-      empInsured.hidden = true;
-    } else {
-      empInsured.hidden = false;
-      if (emp.insured) {
-        empInsured.textContent = isEn ? 'Insured' : 'Ναυτολογημένος';
-        empInsured.className = 'badge badge-insured-yes';
-      } else {
-        empInsured.textContent = isEn ? 'Uninsured' : 'Μη ναυτολογημένος';
-        empInsured.className = 'badge badge-insured-no';
-      }
-    }
+    if (empInsured) empInsured.hidden = true;
 
     renderShiftsStepper();
     renderDaysList();
