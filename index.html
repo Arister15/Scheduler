@@ -64,7 +64,7 @@
                 <span class="badge badge-role" id="emp-role">Bar</span>
                 <span class="badge" id="emp-insured" title="Ορίζεται από τη διεύθυνση">Ναυτολογημένος</span>
               </div>
-              <p class="user-sub">Καταχώρηση εβδομαδιαίας διαθεσιμότητας</p>
+              <p class="user-sub" id="emp-user-sub">Καταχώρηση εβδομαδιαίας διαθεσιμότητας</p>
             </div>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" id="emp-logout-btn">Έξοδος</button>
@@ -75,10 +75,10 @@
         <div class="card shifts-card">
           <div class="shifts-header">
             <div>
-              <h3>Επιθυμητά μεροκάματα</h3>
-              <p class="muted">Πόσες ημέρες θέλεις να δουλέψεις αυτή την εβδομάδα;</p>
+              <h3 id="emp-shifts-heading">Επιθυμητά μεροκάματα</h3>
+              <p class="muted" id="emp-shifts-sub">Πόσες ημέρες θέλεις να δουλέψεις αυτή την εβδομάδα;</p>
             </div>
-            <div class="stepper" role="group" aria-label="Επιθυμητά μεροκάματα">
+            <div class="stepper" id="emp-shifts-stepper" role="group" aria-label="Επιθυμητά μεροκάματα">
               <button type="button" class="stepper-btn" id="shifts-minus" aria-label="Μείωση">−</button>
               <span class="stepper-value" id="shifts-value">5</span>
               <button type="button" class="stepper-btn" id="shifts-plus" aria-label="Αύξηση">+</button>
@@ -88,39 +88,40 @@
         </div>
 
         <div class="section-heading">
-          <h3>Διαθεσιμότητα ανά ημέρα</h3>
-          <span class="muted">Επίλεξε για κάθε ημέρα αν μπορείς ή δεν μπορείς</span>
+          <h3 id="emp-daily-heading">Διαθεσιμότητα ανά ημέρα</h3>
+          <span class="muted" id="emp-daily-sub">Επίλεξε για κάθε ημέρα αν μπορείς ή δεν μπορείς</span>
         </div>
 
         <div id="days-list" class="days-list"></div>
 
         <div class="section-heading" style="margin-top: 24px;">
-          <h3>Μακροχρόνια απουσία</h3>
-          <span class="muted">Δήλωσε μελλοντικές ημερομηνίες που δεν μπορείς</span>
+          <h3 id="emp-lt-heading">Μακροχρόνια απουσία</h3>
+          <span class="muted" id="emp-lt-sub">Δήλωσε μελλοντικές ημερομηνίες που δεν μπορείς</span>
         </div>
 
         <div class="card longterm-emp-card">
           <form id="longterm-form" class="longterm-form">
             <div class="time-row">
               <div class="form-group">
-                <label for="lt-from">Από ημερομηνία</label>
+                <label for="lt-from" id="lt-from-label">Από ημερομηνία</label>
                 <input type="date" id="lt-from" required>
               </div>
               <div class="form-group">
-                <label for="lt-to">Έως ημερομηνία</label>
+                <label for="lt-to" id="lt-to-label">Έως ημερομηνία</label>
                 <input type="date" id="lt-to" required>
               </div>
             </div>
             <div class="form-group">
-              <label for="lt-note">Σημείωση (προαιρετικό)</label>
+              <label for="lt-note" id="lt-note-label">Σημείωση (προαιρετικό)</label>
               <input type="text" id="lt-note" placeholder="π.χ. Εξεταστική, ταξίδι..." maxlength="60">
             </div>
-            <button type="submit" class="btn btn-secondary btn-full">+ Προσθήκη ημερομηνίας</button>
+            <button type="submit" class="btn btn-secondary btn-full" id="lt-submit-btn">+ Προσθήκη ημερομηνίας</button>
           </form>
           <div id="emp-longterm-list" class="longterm-list"></div>
         </div>
 
         <div class="sticky-save-bar">
+          <p id="save-availability-error" class="save-error-banner" role="alert" hidden></p>
           <button type="button" class="btn btn-primary btn-full" id="save-availability-btn">
             Αποθήκευση διαθεσιμότητας
           </button>

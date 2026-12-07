@@ -796,7 +796,24 @@ select:focus {
   padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
   background: linear-gradient(to top, rgba(13, 9, 7, 0.98) 65%, rgba(13, 9, 7, 0));
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-error-banner {
+  width: 100%;
+  max-width: 612px;
+  background: rgba(27, 19, 14, 0.96);
+  border: 1px solid var(--danger);
+  color: #ff9c90;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.38;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
 }
 
 .sticky-save-bar .btn {

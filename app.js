@@ -24,13 +24,13 @@
   }
 
   const DAYS = [
-    { id: 'mon', label: 'Δευτέρα', short: 'Δευ' },
-    { id: 'tue', label: 'Τρίτη', short: 'Τρί' },
-    { id: 'wed', label: 'Τετάρτη', short: 'Τετ' },
-    { id: 'thu', label: 'Πέμπτη', short: 'Πέμ' },
-    { id: 'fri', label: 'Παρασκευή', short: 'Παρ' },
-    { id: 'sat', label: 'Σάββατο', short: 'Σάβ' },
-    { id: 'sun', label: 'Κυριακή', short: 'Κυρ' }
+    { id: 'mon', label: 'Δευτέρα', labelEn: 'Monday', short: 'Δευ' },
+    { id: 'tue', label: 'Τρίτη', labelEn: 'Tuesday', short: 'Τρί' },
+    { id: 'wed', label: 'Τετάρτη', labelEn: 'Wednesday', short: 'Τετ' },
+    { id: 'thu', label: 'Πέμπτη', labelEn: 'Thursday', short: 'Πέμ' },
+    { id: 'fri', label: 'Παρασκευή', labelEn: 'Friday', short: 'Παρ' },
+    { id: 'sat', label: 'Σάββατο', labelEn: 'Saturday', short: 'Σάβ' },
+    { id: 'sun', label: 'Κυριακή', labelEn: 'Sunday', short: 'Κυρ' }
   ];
 
   const ROLES = [
@@ -71,27 +71,32 @@
   }
 
   const GREEK_MONTHS = ['Ιαν', 'Φεβ', 'Μαρ', 'Απρ', 'Μαΐ', 'Ιουν', 'Ιουλ', 'Αυγ', 'Σεπ', 'Οκτ', 'Νοε', 'Δεκ'];
+  const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  function formatGreekDateShort(iso) {
+  function formatGreekDateShort(iso, isEn = false) {
     const [y, m, d] = iso.split('-').map(Number);
-    return `${d} ${GREEK_MONTHS[m - 1]} ${y}`;
+    const months = isEn ? EN_MONTHS : GREEK_MONTHS;
+    return `${d} ${months[m - 1]} ${y}`;
   }
 
-  function formatGreekDateRange(fromIso, toIso) {
+  function formatGreekDateRange(fromIso, toIso, isEn = false) {
     const [y1, m1, d1] = fromIso.split('-').map(Number);
     const [y2, m2, d2] = toIso.split('-').map(Number);
     const dt1 = new Date(y1, m1 - 1, d1);
     const dt2 = new Date(y2, m2 - 1, d2);
     const daysCount = Math.round((dt2 - dt1) / 86400000) + 1;
-    const daysLabel = daysCount === 1 ? '1 μέρα' : `${daysCount} μέρες`;
+    const daysLabel = isEn
+      ? (daysCount === 1 ? '1 day' : `${daysCount} days`)
+      : (daysCount === 1 ? '1 μέρα' : `${daysCount} μέρες`);
+    const months = isEn ? EN_MONTHS : GREEK_MONTHS;
 
     if (fromIso === toIso) {
-      return `${formatGreekDateShort(fromIso)} (${daysLabel})`;
+      return `${formatGreekDateShort(fromIso, isEn)} (${daysLabel})`;
     }
     if (y1 === y2 && m1 === m2) {
-      return `${d1} – ${d2} ${GREEK_MONTHS[m1 - 1]} ${y1} (${daysLabel})`;
+      return `${d1} – ${d2} ${months[m1 - 1]} ${y1} (${daysLabel})`;
     }
-    return `${formatGreekDateShort(fromIso)} – ${formatGreekDateShort(toIso)} (${daysLabel})`;
+    return `${formatGreekDateShort(fromIso, isEn)} – ${formatGreekDateShort(toIso, isEn)} (${daysLabel})`;
   }
 
   function createSeedData() {
@@ -518,9 +523,16 @@
     return `${shift.from}${separator}${shift.to}${shift.uncertain ? ' ?' : ''}`;
   }
 
-  function roleLabel(roleId) {
+  function roleLabel(roleId, isEn = false) {
+    if (isEn && roleId === 'ypodoxi') return 'Reception';
     const found = ROLES.find((r) => r.id === roleId);
     return found ? found.label : roleId;
+  }
+
+  function isEnglishUser() {
+    if (!currentUserId || currentUserId === 'MANAGER') return false;
+    const emp = appData.employees.find((e) => e.id === currentUserId);
+    return Boolean(emp && emp.name && emp.name.trim().toLowerCase() === 'faith');
   }
 
   function getLongTermBlockForDate(empId, dateIso) {
@@ -919,6 +931,8 @@
   function logout() {
     currentUserId = null;
     clearSession();
+    hideSaveAvailabilityError();
+    applyEmployeeLanguage(false);
     loginPinInput.value = '';
     loginError.hidden = true;
     renderLoginEmployeeOptions();
@@ -928,21 +942,69 @@
   document.getElementById('emp-logout-btn').addEventListener('click', logout);
   document.getElementById('mgr-logout-btn').addEventListener('click', logout);
 
+  const saveAvailErrorEl = document.getElementById('save-availability-error');
+  const saveAvailBtn = document.getElementById('save-availability-btn');
+
+  function hideSaveAvailabilityError() {
+    if (!saveAvailErrorEl) return;
+    saveAvailErrorEl.hidden = true;
+    saveAvailErrorEl.textContent = '';
+  }
+
+  function applyEmployeeLanguage(isEn) {
+    document.documentElement.lang = isEn ? 'en' : 'el';
+    document.title = isEn
+      ? 'Klio Schedule — Availability & Schedule'
+      : 'Klio Schedule — Διαθεσιμότητα & Πρόγραμμα';
+
+    const setTxt = (id, txt) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+    const setAttr = (id, attr, val) => {
+      const el = document.getElementById(id);
+      if (el) el.setAttribute(attr, val);
+    };
+
+    setAttr('emp-insured', 'title', isEn ? 'Set by management' : 'Ορίζεται από τη διεύθυνση');
+    setTxt('emp-user-sub', isEn ? 'Submit weekly availability' : 'Καταχώρηση εβδομαδιαίας διαθεσιμότητας');
+    setTxt('emp-logout-btn', isEn ? 'Log out' : 'Έξοδος');
+    setTxt('emp-shifts-heading', isEn ? 'Desired shifts' : 'Επιθυμητά μεροκάματα');
+    setTxt('emp-shifts-sub', isEn ? 'How many days do you want to work this week?' : 'Πόσες ημέρες θέλεις να δουλέψεις αυτή την εβδομάδα;');
+    setAttr('emp-shifts-stepper', 'aria-label', isEn ? 'Desired shifts' : 'Επιθυμητά μεροκάματα');
+    setAttr('shifts-minus', 'aria-label', isEn ? 'Decrease' : 'Μείωση');
+    setAttr('shifts-plus', 'aria-label', isEn ? 'Increase' : 'Αύξηση');
+    setTxt('emp-daily-heading', isEn ? 'Daily availability' : 'Διαθεσιμότητα ανά ημέρα');
+    setTxt('emp-daily-sub', isEn ? 'Select for each day whether you can work or not' : 'Επίλεξε για κάθε ημέρα αν μπορείς ή δεν μπορείς');
+    setTxt('emp-lt-heading', isEn ? 'Long-term absence' : 'Μακροχρόνια απουσία');
+    setTxt('emp-lt-sub', isEn ? 'Add future dates when you are unavailable' : 'Δήλωσε μελλοντικές ημερομηνίες που δεν μπορείς');
+    setTxt('lt-from-label', isEn ? 'From date' : 'Από ημερομηνία');
+    setTxt('lt-to-label', isEn ? 'To date' : 'Έως ημερομηνία');
+    setTxt('lt-note-label', isEn ? 'Note (optional)' : 'Σημείωση (προαιρετικό)');
+    setAttr('lt-note', 'placeholder', isEn ? 'e.g. Exams, travel...' : 'π.χ. Εξεταστική, ταξίδι...');
+    setTxt('lt-submit-btn', isEn ? '+ Add dates' : '+ Προσθήκη ημερομηνίας');
+    setTxt('save-availability-btn', isEn ? 'Save availability' : 'Αποθήκευση διαθεσιμότητας');
+  }
+
   // Employee View Rendering
   function renderEmployeeView(emp) {
+    const isEn = Boolean(emp && emp.name && emp.name.trim().toLowerCase() === 'faith');
+    applyEmployeeLanguage(isEn);
+    hideSaveAvailabilityError();
+
     empAvatar.textContent = emp.name.charAt(0).toUpperCase();
     empName.textContent = emp.name;
-    empRole.textContent = roleLabel(emp.role);
+    empRole.textContent = roleLabel(emp.role, isEn);
 
     if (emp.role === 'ypodoxi') {
       empInsured.hidden = true;
     } else {
       empInsured.hidden = false;
       if (emp.insured) {
-        empInsured.textContent = 'Ναυτολογημένος';
+        empInsured.textContent = isEn ? 'Insured' : 'Ναυτολογημένος';
         empInsured.className = 'badge badge-insured-yes';
       } else {
-        empInsured.textContent = 'Μη ναυτολογημένος';
+        empInsured.textContent = isEn ? 'Uninsured' : 'Μη ναυτολογημένος';
         empInsured.className = 'badge badge-insured-no';
       }
     }
@@ -953,6 +1015,7 @@
   }
 
   function renderEmpLongTermSection(empId) {
+    const isEn = isEnglishUser();
     const today = getTodayISO();
     ltFromInput.min = today;
     ltToInput.min = today;
@@ -971,18 +1034,19 @@
       item.className = 'longterm-item';
       item.innerHTML = `
         <div class="longterm-item-info">
-          <span class="longterm-dates">${formatGreekDateRange(req.fromDate, req.toDate)}</span>
+          <span class="longterm-dates">${formatGreekDateRange(req.fromDate, req.toDate, isEn)}</span>
           ${req.note ? `<span class="longterm-note">${req.note}</span>` : ''}
         </div>
-        <button type="button" class="btn btn-danger-ghost btn-sm" aria-label="Διαγραφή">×</button>
+        <button type="button" class="btn btn-danger-ghost btn-sm" aria-label="${isEn ? 'Delete' : 'Διαγραφή'}">×</button>
       `;
       item.querySelector('button').addEventListener('click', () => {
         appData.longTermRequests = appData.longTermRequests.filter((r) => r.id !== req.id);
         saveData(appData);
         deleteLongTermFromCloud(req.id);
+        hideSaveAvailabilityError();
         renderEmpLongTermSection(empId);
         renderDaysList();
-        showToast('Η ημερομηνία αφαιρέθηκε');
+        showToast(isEn ? 'Date removed' : 'Η ημερομηνία αφαιρέθηκε');
       });
       empLongtermListEl.appendChild(item);
     });
@@ -998,10 +1062,11 @@
   longtermForm.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!currentUserId || currentUserId === 'MANAGER') return;
+    const isEn = isEnglishUser();
     const fromDate = ltFromInput.value;
     const toDate = ltToInput.value || fromDate;
     if (!fromDate || toDate < fromDate) {
-      showToast('Έλεγξε τις ημερομηνίες');
+      showToast(isEn ? 'Check the dates' : 'Έλεγξε τις ημερομηνίες');
       return;
     }
     const newReq = {
@@ -1015,9 +1080,10 @@
     saveData(appData);
     syncLongTermToCloud(newReq);
     ltNoteInput.value = '';
+    hideSaveAvailabilityError();
     renderEmpLongTermSection(currentUserId);
     renderDaysList();
-    showToast('Η μακροχρόνια απουσία καταχωρήθηκε!');
+    showToast(isEn ? 'Long-term absence saved!' : 'Η μακροχρόνια απουσία καταχωρήθηκε!');
   });
 
   function renderShiftsStepper() {
@@ -1030,6 +1096,7 @@
       btn.textContent = i;
       btn.addEventListener('click', () => {
         draftDesiredShifts = i;
+        hideSaveAvailabilityError();
         renderShiftsStepper();
       });
       shiftPillsEl.appendChild(btn);
@@ -1039,6 +1106,7 @@
   document.getElementById('shifts-minus').addEventListener('click', () => {
     if (draftDesiredShifts > 1) {
       draftDesiredShifts--;
+      hideSaveAvailabilityError();
       renderShiftsStepper();
     }
   });
@@ -1046,11 +1114,13 @@
   document.getElementById('shifts-plus').addEventListener('click', () => {
     if (draftDesiredShifts < 7) {
       draftDesiredShifts++;
+      hideSaveAvailabilityError();
       renderShiftsStepper();
     }
   });
 
   function renderDaysList() {
+    const isEn = isEnglishUser();
     daysListEl.innerHTML = '';
     const weekDates = getCurrentWeekDates();
 
@@ -1059,6 +1129,7 @@
       const av = draftAvailability[day.id];
       const isCan = !ltBlock && (av.mode === 'available_all' || av.mode === 'available_hours');
       const isAllDay = ltBlock || av.mode === 'available_all' || av.mode === 'unavailable_all';
+      const dayTitle = isEn ? day.labelEn : day.label;
 
       let cardStateClass = 'state-available';
       if (ltBlock || av.mode === 'unavailable_all') cardStateClass = 'state-unavailable';
@@ -1069,44 +1140,44 @@
 
       card.innerHTML = `
         <div class="day-card-top">
-          <span class="day-name">${day.label}</span>
+          <span class="day-name">${dayTitle}</span>
           ${ltBlock
-            ? `<span class="badge badge-this-week">Μακροχρόνια απουσία${ltBlock.note ? ` • ${ltBlock.note}` : ''}</span>`
-            : `<div class="segmented" role="group" aria-label="${day.label}">
-                 <button type="button" class="seg-btn ${isCan ? 'active-can' : ''}" data-action="can">Μπορώ</button>
-                 <button type="button" class="seg-btn ${!isCan ? 'active-cannot' : ''}" data-action="cannot">Δεν μπορώ</button>
+            ? `<span class="badge badge-this-week">${isEn ? 'Long-term absence' : 'Μακροχρόνια απουσία'}${ltBlock.note ? ` • ${ltBlock.note}` : ''}</span>`
+            : `<div class="segmented" role="group" aria-label="${dayTitle}">
+                 <button type="button" class="seg-btn ${isCan ? 'active-can' : ''}" data-action="can">${isEn ? 'Available' : 'Μπορώ'}</button>
+                 <button type="button" class="seg-btn ${!isCan ? 'active-cannot' : ''}" data-action="cannot">${isEn ? 'Unavailable' : 'Δεν μπορώ'}</button>
                </div>`
           }
         </div>
         ${ltBlock ? '' : `
         <div class="day-card-sub">
           <div class="sub-mode-row">
-            <span class="time-range-label">${isCan ? 'Διάρκεια:' : 'Εύρος:'}</span>
+            <span class="time-range-label">${isEn ? (isCan ? 'Duration:' : 'Range:') : (isCan ? 'Διάρκεια:' : 'Εύρος:')}</span>
             <div class="sub-mode-pills">
-              <button type="button" class="sub-pill ${isAllDay ? 'active' : ''}" data-sub="all">Όλη μέρα</button>
+              <button type="button" class="sub-pill ${isAllDay ? 'active' : ''}" data-sub="all">${isEn ? 'All day' : 'Όλη μέρα'}</button>
               <button type="button" class="sub-pill ${!isAllDay ? 'active' : ''}" data-sub="hours">
-                ${isCan ? 'Συγκεκριμένες ώρες' : 'Μόνο κάποιες ώρες'}
+                ${isEn ? (isCan ? 'Specific hours' : 'Only some hours') : (isCan ? 'Συγκεκριμένες ώρες' : 'Μόνο κάποιες ώρες')}
               </button>
             </div>
           </div>
           ${!isAllDay ? `
             <div class="time-range-box">
-              <span class="time-range-label">${isCan ? 'Μπορώ:' : 'Δεν μπορώ:'}</span>
+              <span class="time-range-label">${isEn ? (isCan ? 'Available:' : 'Unavailable:') : (isCan ? 'Μπορώ:' : 'Δεν μπορώ:')}</span>
               <div class="time-inputs">
                 <div class="time-field">
-                  <span class="time-field-label">Από</span>
+                  <span class="time-field-label">${isEn ? 'From' : 'Από'}</span>
                   <div class="dual-time">
-                    <select class="time-from-h" aria-label="Ώρα έναρξης"></select>
+                    <select class="time-from-h" aria-label="${isEn ? 'Start hour' : 'Ώρα έναρξης'}"></select>
                     <span class="time-colon">:</span>
-                    <select class="time-from-m" aria-label="Λεπτά έναρξης"></select>
+                    <select class="time-from-m" aria-label="${isEn ? 'Start minutes' : 'Λεπτά έναρξης'}"></select>
                   </div>
                 </div>
                 <div class="time-field">
-                  <span class="time-field-label">Έως</span>
+                  <span class="time-field-label">${isEn ? 'To' : 'Έως'}</span>
                   <div class="dual-time">
-                    <select class="time-to-h" aria-label="Ώρα λήξης"></select>
+                    <select class="time-to-h" aria-label="${isEn ? 'End hour' : 'Ώρα λήξης'}"></select>
                     <span class="time-colon">:</span>
-                    <select class="time-to-m" aria-label="Λεπτά λήξης"></select>
+                    <select class="time-to-m" aria-label="${isEn ? 'End minutes' : 'Λεπτά λήξης'}"></select>
                   </div>
                 </div>
               </div>
@@ -1119,6 +1190,7 @@
         card.querySelector('[data-action="can"]').addEventListener('click', () => {
           if (!isCan) {
             av.mode = 'available_all';
+            hideSaveAvailabilityError();
             renderDaysList();
           }
         });
@@ -1126,17 +1198,20 @@
         card.querySelector('[data-action="cannot"]').addEventListener('click', () => {
           if (isCan) {
             av.mode = 'unavailable_all';
+            hideSaveAvailabilityError();
             renderDaysList();
           }
         });
 
         card.querySelector('[data-sub="all"]').addEventListener('click', () => {
           av.mode = isCan ? 'available_all' : 'unavailable_all';
+          hideSaveAvailabilityError();
           renderDaysList();
         });
 
         card.querySelector('[data-sub="hours"]').addEventListener('click', () => {
           av.mode = isCan ? 'available_hours' : 'unavailable_hours';
+          hideSaveAvailabilityError();
           renderDaysList();
         });
 
@@ -1148,6 +1223,7 @@
           wireDualTimePair(fromH, fromM, toH, toM, av.from, av.to, (newFrom, newTo) => {
             av.from = newFrom;
             av.to = newTo;
+            hideSaveAvailabilityError();
           });
         }
       }
@@ -1156,14 +1232,35 @@
     });
   }
 
-  document.getElementById('save-availability-btn').addEventListener('click', () => {
+  saveAvailBtn.addEventListener('click', () => {
     const emp = appData.employees.find((e) => e.id === currentUserId);
     if (!emp) return;
+    const isEn = isEnglishUser();
+    const weekDates = getCurrentWeekDates();
+    const availableDaysCount = DAYS.filter((d) => {
+      const ltBlock = getLongTermBlockForDate(emp.id, weekDates[d.id]);
+      if (ltBlock) return false;
+      return computeAvailableWindows(draftAvailability[d.id]).length > 0;
+    }).length;
+
+    if (draftDesiredShifts > availableDaysCount) {
+      const msg = isEn
+        ? `Issue: You selected ${draftDesiredShifts} desired shifts, but you are only available on ${availableDaysCount} ${availableDaysCount === 1 ? 'day' : 'days'}. Update your availability or reduce your desired shifts.`
+        : `Υπάρχει θέμα: Έχεις δηλώσει ότι θέλεις ${draftDesiredShifts} μεροκάματα, αλλά μπορείς μόνο ${availableDaysCount} ${availableDaysCount === 1 ? 'ημέρα' : 'ημέρες'}. Άλλαξε τη διαθεσιμότητά σου ή μείωσε τα επιθυμητά μεροκάματα.`;
+      if (saveAvailErrorEl) {
+        saveAvailErrorEl.textContent = msg;
+        saveAvailErrorEl.hidden = false;
+      }
+      showToast(isEn ? 'Desired shifts exceed available days' : 'Έλεγξε τα επιθυμητά μεροκάματα και τη διαθεσιμότητα');
+      return;
+    }
+
+    hideSaveAvailabilityError();
     emp.desiredShifts = draftDesiredShifts;
     emp.availability = JSON.parse(JSON.stringify(draftAvailability));
     saveData(appData);
     syncEmployeeToCloud(emp);
-    showToast('Η διαθεσιμότητα αποθηκεύτηκε!');
+    showToast(isEn ? 'Availability saved!' : 'Η διαθεσιμότητα αποθηκεύτηκε!');
   });
 
   // Manager View Logic
