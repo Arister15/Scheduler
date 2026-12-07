@@ -2,6 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'shiftflow_data_v5';
+  const SESSION_KEY = 'klio_session_user_v1';
   const MANAGER_CODE = '8351';
   const DEFAULT_SETTINGS = { openTime: '09:30', closeTime: '01:00' };
 
@@ -817,6 +818,7 @@
     }
 
     currentUserId = emp.id;
+    saveSession(emp.id);
     draftDesiredShifts = emp.desiredShifts;
     draftAvailability = JSON.parse(JSON.stringify(emp.availability));
     renderEmployeeView(emp);
@@ -869,13 +871,54 @@
     }
     closeManagerPinModal();
     currentUserId = 'MANAGER';
+    saveSession('MANAGER');
     renderManagerView();
     switchView('manager');
   });
 
+  function saveSession(userId) {
+    try {
+      localStorage.setItem(SESSION_KEY, userId);
+    } catch (e) {}
+  }
+
+  function clearSession() {
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch (e) {}
+  }
+
+  function getSavedSession() {
+    try {
+      return localStorage.getItem(SESSION_KEY);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function restoreSession() {
+    const saved = getSavedSession();
+    if (!saved) return;
+    if (saved === 'MANAGER') {
+      currentUserId = 'MANAGER';
+      renderManagerView();
+      switchView('manager');
+      return;
+    }
+    const emp = appData.employees.find((x) => x.id === saved);
+    if (emp) {
+      currentUserId = emp.id;
+      draftDesiredShifts = emp.desiredShifts;
+      draftAvailability = JSON.parse(JSON.stringify(emp.availability));
+      renderEmployeeView(emp);
+      switchView('employee');
+    }
+  }
+
   // Logout
   function logout() {
     currentUserId = null;
+    clearSession();
     loginPinInput.value = '';
     loginError.hidden = true;
     renderLoginEmployeeOptions();
@@ -2216,47 +2259,6 @@
   document.getElementById('download-image-btn').addEventListener('click', exportScheduleAsImage);
 
   document.getElementById('random-fill-btn').addEventListener('click', () => {
-    const today = getTodayISO();
-    const weekDates = getCurrentWeekDates();
-    const dayIds = DAYS.map((d) => d.id);
-    const sampleNotes = ['Ταξίδι', 'Εξεταστική', 'Προσωπική υποχρέωση', 'Οικογενειακό τραπέζι', 'Ρεπό εξωτερικό'];
-
-    // Pick 3 random distinct employees and create 3 random long-term absences (1 in current week, 2 upcoming)
-    const shuffledEmps = [...appData.employees];
-    for (let i = shuffledEmps.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffledEmps[i], shuffledEmps[j]] = [shuffledEmps[j], shuffledEmps[i]];
-    }
-
-    const randomDayId = dayIds[Math.floor(Math.random() * dayIds.length)];
-    const curWeekDayIso = weekDates[randomDayId] >= today ? weekDates[randomDayId] : today;
-    const futureOffset1 = 7 + Math.floor(Math.random() * 8);
-    const futureOffset2 = 15 + Math.floor(Math.random() * 12);
-
-    appData.longTermRequests = [
-      {
-        id: `lt_rand_1_${Date.now()}`,
-        empId: shuffledEmps[0].id,
-        fromDate: curWeekDayIso,
-        toDate: curWeekDayIso,
-        note: sampleNotes[Math.floor(Math.random() * sampleNotes.length)]
-      },
-      {
-        id: `lt_rand_2_${Date.now()}`,
-        empId: shuffledEmps[1].id,
-        fromDate: addDaysISO(today, futureOffset1),
-        toDate: addDaysISO(today, futureOffset1 + Math.floor(Math.random() * 3)),
-        note: sampleNotes[Math.floor(Math.random() * sampleNotes.length)]
-      },
-      {
-        id: `lt_rand_3_${Date.now()}`,
-        empId: shuffledEmps[2].id,
-        fromDate: addDaysISO(today, futureOffset2),
-        toDate: addDaysISO(today, futureOffset2 + Math.floor(Math.random() * 2)),
-        note: sampleNotes[Math.floor(Math.random() * sampleNotes.length)]
-      }
-    ];
-
     const { openMin, closeMin, openTime, closeTime } = getShopBounds();
     const span = closeMin - openMin;
     const mid1 = fromShopMin(Math.round((openMin + span * 0.5) / TIME_STEP_MIN) * TIME_STEP_MIN);
@@ -2270,8 +2272,7 @@
       { from: openTime, to: closeTime }
     ];
 
-    appData.employees.forEach((emp, idx) => {
-      emp.availability = randomWeek(idx + Math.floor(Math.random() * 15));
+    appData.employees.forEach((emp) => {
       const availDays = DAYS.filter((d) => computeAvailableWindows(getEffectiveAvailability(emp, d.id)).length > 0);
       // Shuffle available days
       for (let i = availDays.length - 1; i > 0; i--) {
@@ -2297,11 +2298,68 @@
 
     appData.schedule = newSchedule;
     saveData(appData);
-    syncAllEmployeesToCloud(appData.employees);
     syncStateToCloud('schedule', { data: appData.schedule });
-    syncAllLongTermToCloud(appData.longTermRequests);
     renderManagerView();
     showToast('Το πρόγραμμα γέμισε τυχαία!');
+  });
+
+  document.getElementById('random-avail-btn').addEventListener('click', () => {
+    const today = getTodayISO();
+    const weekDates = getCurrentWeekDates();
+    const dayIds = DAYS.map((d) => d.id);
+    const sampleNotes = ['Ταξίδι', 'Εξεταστική', 'Προσωπική υποχρέωση', 'Οικογενειακό τραπέζι', 'Ρεπό εξωτερικό'];
+
+    if (appData.employees.length > 0) {
+      const shuffledEmps = [...appData.employees];
+      for (let i = shuffledEmps.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffledEmps[i], shuffledEmps[j]] = [shuffledEmps[j], shuffledEmps[i]];
+      }
+
+      const randomDayId = dayIds[Math.floor(Math.random() * dayIds.length)];
+      const curWeekDayIso = weekDates[randomDayId] >= today ? weekDates[randomDayId] : today;
+      const futureOffset1 = 7 + Math.floor(Math.random() * 8);
+      const futureOffset2 = 15 + Math.floor(Math.random() * 12);
+
+      const newLt = [
+        {
+          id: `lt_rand_1_${Date.now()}`,
+          empId: shuffledEmps[0].id,
+          fromDate: curWeekDayIso,
+          toDate: curWeekDayIso,
+          note: sampleNotes[Math.floor(Math.random() * sampleNotes.length)]
+        }
+      ];
+      if (shuffledEmps[1]) {
+        newLt.push({
+          id: `lt_rand_2_${Date.now()}`,
+          empId: shuffledEmps[1].id,
+          fromDate: addDaysISO(today, futureOffset1),
+          toDate: addDaysISO(today, futureOffset1 + Math.floor(Math.random() * 3)),
+          note: sampleNotes[Math.floor(Math.random() * sampleNotes.length)]
+        });
+      }
+      if (shuffledEmps[2]) {
+        newLt.push({
+          id: `lt_rand_3_${Date.now()}`,
+          empId: shuffledEmps[2].id,
+          fromDate: addDaysISO(today, futureOffset2),
+          toDate: addDaysISO(today, futureOffset2 + Math.floor(Math.random() * 2)),
+          note: sampleNotes[Math.floor(Math.random() * sampleNotes.length)]
+        });
+      }
+      appData.longTermRequests = newLt;
+    }
+
+    appData.employees.forEach((emp, idx) => {
+      emp.availability = randomWeek(idx + Math.floor(Math.random() * 15));
+    });
+
+    saveData(appData);
+    syncAllEmployeesToCloud(appData.employees);
+    syncAllLongTermToCloud(appData.longTermRequests);
+    renderManagerView();
+    showToast('Δημιουργήθηκαν τυχαίες διαθεσιμότητες!');
   });
 
   document.getElementById('reset-demo-btn').addEventListener('click', () => {
@@ -2375,7 +2433,11 @@
       const me = appData.employees.find((e) => e.id === currentUserId);
       if (me) {
         renderEmpLongTermSection(me.id);
+      } else {
+        logout();
       }
+    } else if (getSavedSession()) {
+      restoreSession();
     }
   }
 
@@ -2447,6 +2509,7 @@
     } catch (e) {}
   }
 
+  restoreSession();
   initFirebaseSync();
 
   // Service Worker Registration (auto-check for latest version)
