@@ -1,10 +1,14 @@
-const CACHE_NAME = 'klio-cache-v1';
+const CACHE_NAME = 'klio-cache-v2';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
-  './manifest.json'
+  './manifest.json',
+  './tiki-logo.png',
+  './apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {

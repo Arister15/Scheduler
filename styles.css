@@ -255,16 +255,18 @@ h3 { font-size: 0.98rem; font-weight: 600; color: var(--text); }
 }
 
 .brand-logo {
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
   margin: 0 auto 14px;
   cursor: pointer;
 }
-.brand-logo svg {
+.brand-logo svg,
+.brand-logo img {
   width: 100%;
   height: 100%;
-  border-radius: 16px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 24px rgba(212, 163, 115, 0.14);
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.55));
 }
 
 .brand-header .subtitle {
