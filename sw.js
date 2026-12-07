@@ -1,4 +1,4 @@
-const CACHE_NAME = 'klio-cache-v6';
+const CACHE_NAME = 'klio-cache-v7';
 const PRECACHE_URLS = [
   './',
   './index.html',

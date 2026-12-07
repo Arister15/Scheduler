@@ -72,6 +72,15 @@
       </header>
 
       <main class="container">
+        <div class="tabs emp-tabs" role="tablist">
+          <button type="button" class="tab active" data-emp-tab="availability" id="emp-tab-avail">Διαθεσιμότητα</button>
+          <button type="button" class="tab" data-emp-tab="shifts" id="emp-tab-shifts">
+            <span id="emp-tab-shifts-label">Οι βάρδιές μου</span>
+            <span class="tab-dot" id="emp-shifts-dot" hidden></span>
+          </button>
+        </div>
+
+        <div id="emp-availability-panel">
         <div class="card shifts-card">
           <div class="shifts-header">
             <div>
@@ -119,8 +128,11 @@
           </form>
           <div id="emp-longterm-list" class="longterm-list"></div>
         </div>
+        </div>
 
-        <div class="sticky-save-bar">
+        <div id="emp-shifts-panel" hidden></div>
+
+        <div class="sticky-save-bar" id="emp-sticky-save-bar">
           <p id="save-availability-error" class="save-error-banner" role="alert" hidden></p>
           <button type="button" class="btn btn-primary btn-full" id="save-availability-btn">
             Αποθήκευση διαθεσιμότητας
@@ -166,6 +178,17 @@
 
         <!-- Tab 1: Weekly Schedule Matrix -->
         <div id="mgr-matrix-panel" class="mgr-panel">
+          <div class="week-bar card">
+            <div class="week-switcher" id="mgr-week-switcher" role="group" aria-label="Επιλογή εβδομάδας">
+              <button type="button" class="week-pill active" data-week-offset="0">Αυτή η εβδομάδα</button>
+              <button type="button" class="week-pill" data-week-offset="1">Επόμενη εβδομάδα</button>
+            </div>
+            <div class="week-publish-meta">
+              <span class="badge" id="mgr-publish-status">Μη δημοσιευμένο</span>
+              <button type="button" class="btn btn-publish btn-sm" id="publish-schedule-btn">Δημοσίευση προγράμματος</button>
+            </div>
+          </div>
+
           <div class="matrix-toolbar">
             <p class="muted">Κάνε κλικ σε οποιοδήποτε κελί για να αναθέσεις ή να επεξεργαστείς βάρδια.</p>
             <div class="matrix-actions">

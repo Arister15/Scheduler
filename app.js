@@ -58,16 +58,38 @@
     return toISODate(new Date());
   }
 
-  function getCurrentWeekDates() {
+  function getWeekDatesForOffset(offsetWeeks = 0) {
     const now = new Date();
     const dayOfWeek = now.getDay(); // 0=Sun, 1=Mon...
-    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const diffToMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek) + offsetWeeks * 7;
     const monDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon);
     const map = {};
     DAYS.forEach((d, idx) => {
       map[d.id] = toISODate(new Date(monDate.getFullYear(), monDate.getMonth(), monDate.getDate() + idx));
     });
     return map;
+  }
+
+  function getCurrentWeekDates() {
+    return getWeekDatesForOffset(0);
+  }
+
+  function formatShortDM(iso) {
+    const [, m, d] = iso.split('-').map(Number);
+    return `${d}/${m}`;
+  }
+
+  function formatWeekSpanLabel(weekDates, isEn = false, includeYear = false) {
+    const [y1, m1, d1] = weekDates.mon.split('-').map(Number);
+    const [y2, m2, d2] = weekDates.sun.split('-').map(Number);
+    const months = isEn ? EN_MONTHS : GREEK_MONTHS;
+    if (y1 === y2 && m1 === m2) {
+      return `${d1} – ${d2} ${months[m1 - 1]}${includeYear ? ` ${y1}` : ''}`;
+    }
+    if (y1 === y2) {
+      return `${d1} ${months[m1 - 1]} – ${d2} ${months[m2 - 1]}${includeYear ? ` ${y1}` : ''}`;
+    }
+    return `${d1} ${months[m1 - 1]} ${y1} – ${d2} ${months[m2 - 1]} ${y2}`;
   }
 
   const GREEK_MONTHS = ['Ιαν', 'Φεβ', 'Μαρ', 'Απρ', 'Μαΐ', 'Ιουν', 'Ιουλ', 'Αυγ', 'Σεπ', 'Οκτ', 'Νοε', 'Δεκ'];
@@ -225,12 +247,14 @@
     ];
 
     const today = getTodayISO();
+    const curMon = getCurrentWeekDates().mon;
     return {
       settings: { ...DEFAULT_SETTINGS },
       employees: seedEmployees,
-      schedule: {}, // { [empId]: { [dayId]: { from: '17:00', to: '01:00' } } }
-      events: {},   // { [dayId]: [{ id, type: 'prive' | 'party', from, to, title, ppl }] }
-      eventsWeekStart: getCurrentWeekDates().mon,
+      schedules: { [curMon]: {} }, // { [weekStart]: { [empId]: { [dayId]: { from, to, uncertain } } } }
+      eventsByWeek: { [curMon]: {} }, // { [weekStart]: { [dayId]: [...] } }
+      publishedSchedules: {}, // { [weekStart]: { weekStart, publishedAt, schedule, events } }
+      eventsWeekStart: curMon,
       longTermRequests: [
         {
           id: 'lt_demo_1',
@@ -273,7 +297,7 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.employees) && parsed.schedule) {
+        if (parsed && Array.isArray(parsed.employees)) {
           parsed.employees = parsed.employees.map((e, idx) => ({
             ...e,
             pin: e.pin || String(10 + idx).slice(-2)
@@ -285,23 +309,40 @@
             parsed.longTermRequests = [];
           }
           const currentWeekMon = getCurrentWeekDates().mon;
-          if (!parsed.eventsWeekStart) {
-            parsed.eventsWeekStart = currentWeekMon;
-          } else if (parsed.eventsWeekStart !== currentWeekMon) {
-            parsed.events = {};
-            parsed.eventsWeekStart = currentWeekMon;
+
+          // Migrate legacy single-week schedule to per-week schedules map
+          if (!parsed.schedules || typeof parsed.schedules !== 'object') {
+            parsed.schedules = {};
+            if (parsed.schedule && typeof parsed.schedule === 'object') {
+              parsed.schedules[currentWeekMon] = parsed.schedule;
+            }
           }
-          if (!parsed.events || typeof parsed.events !== 'object') {
-            parsed.events = {};
-          } else {
-            Object.keys(parsed.events).forEach((dId) => {
-              const raw = parsed.events[dId];
-              const arr = Array.isArray(raw) ? raw : raw ? [raw] : [];
-              parsed.events[dId] = arr.map((ev, idx) => ({
+          delete parsed.schedule;
+
+          // Migrate legacy events to per-week eventsByWeek map
+          if (!parsed.eventsByWeek || typeof parsed.eventsByWeek !== 'object') {
+            parsed.eventsByWeek = {};
+            if (parsed.events && typeof parsed.events === 'object') {
+              const evWeek = parsed.eventsWeekStart || currentWeekMon;
+              parsed.eventsByWeek[evWeek] = parsed.events;
+            }
+          }
+          Object.keys(parsed.eventsByWeek).forEach((wKey) => {
+            const wMap = parsed.eventsByWeek[wKey] || {};
+            Object.keys(wMap).forEach((dId) => {
+              const rawList = wMap[dId];
+              const arr = Array.isArray(rawList) ? rawList : rawList ? [rawList] : [];
+              wMap[dId] = arr.map((ev, idx) => ({
                 ...ev,
                 id: ev.id || `ev_${dId}_${idx}`
               }));
             });
+          });
+          delete parsed.events;
+          parsed.eventsWeekStart = currentWeekMon;
+
+          if (!parsed.publishedSchedules || typeof parsed.publishedSchedules !== 'object') {
+            parsed.publishedSchedules = {};
           }
           return parsed;
         }
@@ -503,14 +544,38 @@
     };
   }
 
-  function getDayEvents(dayId) {
-    const raw = appData?.events?.[dayId];
+  function getWeekEvents(weekStart = getMgrWeekStart()) {
+    if (!appData.eventsByWeek) appData.eventsByWeek = {};
+    if (!appData.eventsByWeek[weekStart]) appData.eventsByWeek[weekStart] = {};
+    return appData.eventsByWeek[weekStart];
+  }
+
+  function getDayEvents(dayId, weekStart = getMgrWeekStart()) {
+    const raw = getWeekEvents(weekStart)?.[dayId];
     if (!raw) return [];
     const list = (Array.isArray(raw) ? raw : [raw]).map((ev, idx) => ({
       ...ev,
       id: ev.id || `ev_${dayId}_${idx}`
     }));
     return list.sort((a, b) => toShopMin(a.from) - toShopMin(b.from));
+  }
+
+  function getMgrWeekDates() {
+    return getWeekDatesForOffset(mgrWeekOffset);
+  }
+
+  function getMgrWeekStart() {
+    return getMgrWeekDates().mon;
+  }
+
+  function getWeekSchedule(weekStart) {
+    if (!appData.schedules) appData.schedules = {};
+    if (!appData.schedules[weekStart]) appData.schedules[weekStart] = {};
+    return appData.schedules[weekStart];
+  }
+
+  function getMgrSchedule() {
+    return getWeekSchedule(getMgrWeekStart());
   }
 
   function formatEventSummary(ev) {
@@ -540,8 +605,7 @@
     return list.find((r) => r.empId === empId && r.fromDate <= dateIso && dateIso <= r.toDate) || null;
   }
 
-  function getEffectiveAvailability(emp, dayId) {
-    const weekDates = getCurrentWeekDates();
+  function getEffectiveAvailability(emp, dayId, weekDates = getMgrWeekDates()) {
     const dateIso = weekDates[dayId];
     const lt = dateIso ? getLongTermBlockForDate(emp.id, dateIso) : null;
     if (lt) {
@@ -638,6 +702,9 @@
 
   let mgrTab = 'matrix'; // 'matrix' | 'settings'
   let mgrRoleFilter = 'all'; // 'all' | 'bar' | 'service' | 'ypodoxi'
+  let mgrWeekOffset = 0; // 0 = current week, 1 = next week
+  let empTab = 'availability'; // 'availability' | 'shifts'
+  let empWeekOffset = 0; // 0 = current week, 1 = next week
   let modalTarget = null; // { empId, dayId }
 
   // DOM Elements
@@ -661,11 +728,18 @@
   const empName = document.getElementById('emp-name');
   const empRole = document.getElementById('emp-role');
   const empInsured = document.getElementById('emp-insured');
+  const empAvailabilityPanel = document.getElementById('emp-availability-panel');
+  const empShiftsPanel = document.getElementById('emp-shifts-panel');
+  const empStickySaveBar = document.getElementById('emp-sticky-save-bar');
+  const empShiftsDot = document.getElementById('emp-shifts-dot');
   const shiftsValueEl = document.getElementById('shifts-value');
   const shiftPillsEl = document.getElementById('shift-pills');
   const daysListEl = document.getElementById('days-list');
 
   const roleFiltersEl = document.getElementById('role-filters');
+  const mgrWeekSwitcher = document.getElementById('mgr-week-switcher');
+  const mgrPublishStatus = document.getElementById('mgr-publish-status');
+  const publishScheduleBtn = document.getElementById('publish-schedule-btn');
   const mgrMatrixPanel = document.getElementById('mgr-matrix-panel');
   const mgrSettingsPanel = document.getElementById('mgr-settings-panel');
   const scheduleTable = document.getElementById('schedule-table');
@@ -967,8 +1041,10 @@
     };
 
     setAttr('emp-insured', 'title', isEn ? 'Set by management' : 'Ορίζεται από τη διεύθυνση');
-    setTxt('emp-user-sub', isEn ? 'Submit weekly availability' : 'Καταχώρηση εβδομαδιαίας διαθεσιμότητας');
+    setTxt('emp-user-sub', isEn ? 'Availability & weekly schedule' : 'Διαθεσιμότητα & εβδομαδιαίο πρόγραμμα');
     setTxt('emp-logout-btn', isEn ? 'Log out' : 'Έξοδος');
+    setTxt('emp-tab-avail', isEn ? 'Availability' : 'Διαθεσιμότητα');
+    setTxt('emp-tab-shifts-label', isEn ? 'My shifts' : 'Οι βάρδιές μου');
     setTxt('emp-shifts-heading', isEn ? 'Desired shifts' : 'Επιθυμητά μεροκάματα');
     setTxt('emp-shifts-sub', isEn ? 'How many days do you want to work this week?' : 'Πόσες ημέρες θέλεις να δουλέψεις αυτή την εβδομάδα;');
     setAttr('emp-shifts-stepper', 'aria-label', isEn ? 'Desired shifts' : 'Επιθυμητά μεροκάματα');
@@ -987,6 +1063,172 @@
   }
 
   // Employee View Rendering
+  function updateEmpTabState(emp) {
+    document.querySelectorAll('[data-emp-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-emp-tab') === empTab);
+    });
+    if (empAvailabilityPanel) empAvailabilityPanel.hidden = empTab !== 'availability';
+    if (empShiftsPanel) empShiftsPanel.hidden = empTab !== 'shifts';
+    if (empStickySaveBar) empStickySaveBar.hidden = empTab !== 'availability';
+
+    const curWeekStart = getWeekDatesForOffset(0).mon;
+    const nextWeekStart = getWeekDatesForOffset(1).mon;
+    const hasAnyPublished = Boolean(
+      appData.publishedSchedules?.[curWeekStart] || appData.publishedSchedules?.[nextWeekStart]
+    );
+    if (empShiftsDot) empShiftsDot.hidden = !hasAnyPublished;
+
+    if (empTab === 'shifts' && emp) {
+      renderEmployeeShiftsPanel(emp);
+    }
+  }
+
+  document.querySelectorAll('[data-emp-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      empTab = btn.getAttribute('data-emp-tab') || 'availability';
+      const emp = appData.employees.find((e) => e.id === currentUserId);
+      updateEmpTabState(emp || null);
+    });
+  });
+
+  function renderEmployeeShiftsPanel(emp) {
+    if (!empShiftsPanel || !emp) return;
+    const isEn = isEnglishUser();
+    const w0Dates = getWeekDatesForOffset(0);
+    const w1Dates = getWeekDatesForOffset(1);
+    const activeDates = empWeekOffset === 1 ? w1Dates : w0Dates;
+    const activeStart = activeDates.mon;
+    const pub0 = appData.publishedSchedules?.[w0Dates.mon];
+    const pub1 = appData.publishedSchedules?.[w1Dates.mon];
+    const pub = appData.publishedSchedules?.[activeStart];
+
+    const w0Text = isEn
+      ? `This week (${formatWeekSpanLabel(w0Dates, true)})`
+      : `Αυτή η εβδομάδα (${formatWeekSpanLabel(w0Dates, false)})`;
+    const w1Text = isEn
+      ? `Next week (${formatWeekSpanLabel(w1Dates, true)})`
+      : `Επόμενη εβδομάδα (${formatWeekSpanLabel(w1Dates, false)})`;
+
+    let bodyHtml = '';
+    if (!pub) {
+      const span = formatWeekSpanLabel(activeDates, isEn, true);
+      bodyHtml = `
+        <div class="card emp-shifts-empty">
+          ${isEn
+            ? `No schedule has been published yet for <strong>${span}</strong>.`
+            : `Δεν έχει δημοσιευτεί ακόμα πρόγραμμα για την εβδομάδα <strong>${span}</strong>.`}
+        </div>
+      `;
+    } else {
+      const mySched = pub.schedule?.[emp.id] || {};
+      const myShiftCount = Object.keys(mySched).length;
+      const fullSpan = formatWeekSpanLabel(activeDates, isEn, true);
+      let pubTimeLabel = '';
+      if (pub.publishedAt) {
+        const dt = new Date(pub.publishedAt);
+        if (!Number.isNaN(dt.getTime())) {
+          const hh = pad2(dt.getHours());
+          const mm = pad2(dt.getMinutes());
+          pubTimeLabel = isEn
+            ? `Published ${dt.getDate()}/${dt.getMonth() + 1} at ${hh}:${mm}`
+            : `Δημοσιεύτηκε ${dt.getDate()}/${dt.getMonth() + 1} στις ${hh}:${mm}`;
+        }
+      }
+
+      const dayCardsHtml = DAYS.map((day) => {
+        const myShift = mySched[day.id];
+        const dayTitle = isEn ? day.labelEn : day.label;
+        const dayDateShort = formatShortDM(activeDates[day.id]);
+        const evList = Array.isArray(pub.events?.[day.id]) ? pub.events[day.id] : [];
+
+        const eventsHtml = evList.length > 0
+          ? `<div class="emp-shift-events">${evList.map((ev) => `<span class="emp-event-chip">${escapeHtml(formatEventSummary(ev))} • ${ev.from}–${ev.to}</span>`).join('')}</div>`
+          : '';
+
+        let coworkersHtml = '';
+        if (myShift) {
+          const coworkers = appData.employees
+            .filter((other) => other.id !== emp.id && pub.schedule?.[other.id]?.[day.id])
+            .map((other) => ({ emp: other, shift: pub.schedule[other.id][day.id] }))
+            .sort((a, b) => toShopMin(a.shift.from) - toShopMin(b.shift.from) || a.emp.name.localeCompare(b.emp.name, 'el'));
+
+          const cwTitle = isEn
+            ? `Working with you (${coworkers.length})`
+            : `Μαζί σου δουλεύουν (${coworkers.length})`;
+
+          coworkersHtml = `
+            <div class="coworkers-box">
+              <div class="coworkers-title">${cwTitle}</div>
+              ${coworkers.length > 0
+                ? `<div class="coworkers-list">${coworkers.map(({ emp: cw, shift: cs }) => `
+                    <span class="coworker-chip">
+                      <span class="coworker-name">${escapeHtml(cw.name)}</span>
+                      <span class="coworker-role">${roleLabel(cw.role, isEn)}</span>
+                      <span class="coworker-time">${cs.from}–${cs.to}${cs.uncertain ? '?' : ''}</span>
+                    </span>
+                  `).join('')}</div>`
+                : `<span class="muted">${isEn ? 'No other staff scheduled' : 'Δεν έχει προγραμματιστεί άλλος υπάλληλος'}</span>`
+              }
+            </div>
+          `;
+        }
+
+        return `
+          <div class="card emp-shift-card ${myShift ? 'is-working' : 'is-off'}">
+            <div class="emp-shift-card-top">
+              <div>
+                <span class="emp-shift-day-title">${dayTitle}</span>
+                <span class="emp-shift-day-date">${dayDateShort}</span>
+              </div>
+              ${myShift
+                ? `<span class="shift-time-pill">${formatShiftLabel(myShift)}</span>`
+                : `<span class="shift-off-pill">${isEn ? 'Day off' : 'Ρεπό'}</span>`
+              }
+            </div>
+            ${eventsHtml}
+            ${coworkersHtml}
+          </div>
+        `;
+      }).join('');
+
+      const countWord = isEn
+        ? (myShiftCount === 1 ? '1 shift' : `${myShiftCount} shifts`)
+        : (myShiftCount === 1 ? '1 βάρδια' : `${myShiftCount} βάρδιες`);
+
+      bodyHtml = `
+        <div class="card emp-shifts-summary">
+          <div>
+            <div class="emp-shifts-summary-title">${isEn ? `Week ${fullSpan}` : `Εβδομάδα ${fullSpan}`}</div>
+            ${pubTimeLabel ? `<div class="muted">${pubTimeLabel}</div>` : ''}
+          </div>
+          <span class="badge badge-pub-ok">${countWord}</span>
+        </div>
+        <div class="emp-shift-days">${dayCardsHtml}</div>
+      `;
+    }
+
+    empShiftsPanel.innerHTML = `
+      <div class="week-bar card">
+        <div class="week-switcher" role="group">
+          <button type="button" class="week-pill ${empWeekOffset === 0 ? 'active' : ''}" data-emp-week="0">
+            ${w0Text} ${pub0 ? '<span class="pub-dot"></span>' : ''}
+          </button>
+          <button type="button" class="week-pill ${empWeekOffset === 1 ? 'active' : ''}" data-emp-week="1">
+            ${w1Text} ${pub1 ? '<span class="pub-dot"></span>' : ''}
+          </button>
+        </div>
+      </div>
+      ${bodyHtml}
+    `;
+
+    empShiftsPanel.querySelectorAll('[data-emp-week]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        empWeekOffset = Number(btn.getAttribute('data-emp-week')) || 0;
+        renderEmployeeShiftsPanel(emp);
+      });
+    });
+  }
+
   function renderEmployeeView(emp) {
     const isEn = Boolean(emp && emp.name && emp.name.trim().toLowerCase() === 'faith');
     applyEmployeeLanguage(isEn);
@@ -1012,6 +1254,7 @@
     renderShiftsStepper();
     renderDaysList();
     renderEmpLongTermSection(emp.id);
+    updateEmpTabState(emp);
   }
 
   function renderEmpLongTermSection(empId) {
@@ -1265,7 +1508,7 @@
 
   // Manager View Logic
   function getAssignedShiftCount(empId) {
-    const empSched = appData.schedule[empId];
+    const empSched = getMgrSchedule()[empId];
     if (!empSched) return 0;
     return Object.keys(empSched).length;
   }
@@ -1290,21 +1533,59 @@
     });
   }
 
-  function syncWeekRollover() {
-    const currentWeekMon = getCurrentWeekDates().mon;
-    if (appData.eventsWeekStart && appData.eventsWeekStart !== currentWeekMon) {
-      appData.events = {};
-      appData.eventsWeekStart = currentWeekMon;
-      saveData(appData);
-      syncStateToCloud('events', { data: appData.events });
-      syncStateToCloud('settings', { ...appData.settings, eventsWeekStart: appData.eventsWeekStart });
-    } else if (!appData.eventsWeekStart) {
-      appData.eventsWeekStart = currentWeekMon;
+  function renderMgrWeekBar() {
+    const w0Dates = getWeekDatesForOffset(0);
+    const w1Dates = getWeekDatesForOffset(1);
+    const pub0 = appData.publishedSchedules?.[w0Dates.mon];
+    const pub1 = appData.publishedSchedules?.[w1Dates.mon];
+
+    if (mgrWeekSwitcher) {
+      mgrWeekSwitcher.querySelectorAll('[data-week-offset]').forEach((btn) => {
+        const off = Number(btn.getAttribute('data-week-offset'));
+        const dates = off === 1 ? w1Dates : w0Dates;
+        const pub = off === 1 ? pub1 : pub0;
+        const prefix = off === 1 ? 'Επόμενη εβδομάδα' : 'Αυτή η εβδομάδα';
+        btn.innerHTML = `${prefix} (${formatWeekSpanLabel(dates)}) ${pub ? '<span class="pub-dot"></span>' : ''}`;
+        btn.classList.toggle('active', mgrWeekOffset === off);
+      });
+    }
+
+    if (mgrPublishStatus) {
+      const weekStart = getMgrWeekStart();
+      const pub = appData.publishedSchedules?.[weekStart];
+      if (!pub) {
+        mgrPublishStatus.textContent = 'Μη δημοσιευμένο';
+        mgrPublishStatus.className = 'badge badge-pub-none';
+      } else {
+        const curSchedStr = JSON.stringify(getMgrSchedule());
+        const pubSchedStr = JSON.stringify(pub.schedule || {});
+        const curEvStr = JSON.stringify(getWeekEvents(weekStart));
+        const pubEvStr = JSON.stringify(pub.events || {});
+        if (curSchedStr === pubSchedStr && curEvStr === pubEvStr) {
+          const dt = pub.publishedAt ? new Date(pub.publishedAt) : null;
+          const timeSuffix = dt && !Number.isNaN(dt.getTime())
+            ? ` • ${dt.getDate()}/${dt.getMonth() + 1} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`
+            : '';
+          mgrPublishStatus.textContent = `Δημοσιευμένο${timeSuffix}`;
+          mgrPublishStatus.className = 'badge badge-pub-ok';
+        } else {
+          mgrPublishStatus.textContent = 'Υπάρχουν νέες αλλαγές';
+          mgrPublishStatus.className = 'badge badge-pub-dirty';
+        }
+      }
     }
   }
 
+  if (mgrWeekSwitcher) {
+    mgrWeekSwitcher.querySelectorAll('[data-week-offset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        mgrWeekOffset = Number(btn.getAttribute('data-week-offset')) || 0;
+        renderManagerView();
+      });
+    });
+  }
+
   function renderManagerView() {
-    syncWeekRollover();
     updateRoleFilterCounts();
     mgrMatrixPanel.hidden = mgrTab !== 'matrix';
     mgrSettingsPanel.hidden = mgrTab !== 'settings';
@@ -1319,6 +1600,7 @@
     });
 
     if (mgrTab === 'matrix') {
+      renderMgrWeekBar();
       renderMgrMatrix();
     } else {
       renderMgrSettings();
@@ -1426,12 +1708,13 @@
         card.querySelector('.btn-danger-ghost').addEventListener('click', () => {
           const removedReqs = (appData.longTermRequests || []).filter((r) => r.empId === emp.id);
           appData.employees = appData.employees.filter((x) => x.id !== emp.id);
-          delete appData.schedule[emp.id];
+          Object.keys(appData.schedules || {}).forEach((wKey) => {
+            if (appData.schedules[wKey]) delete appData.schedules[wKey][emp.id];
+          });
           appData.longTermRequests = (appData.longTermRequests || []).filter((r) => r.empId !== emp.id);
           saveData(appData);
           deleteEmployeeFromCloud(emp.id);
           removedReqs.forEach((r) => deleteLongTermFromCloud(r.id));
-          syncStateToCloud('schedule', { data: appData.schedule });
           renderLoginEmployeeOptions();
           renderMgrSettings();
           updateRoleFilterCounts();
@@ -1602,12 +1885,15 @@
     const rolesToShow = mgrRoleFilter === 'all'
       ? ROLES
       : ROLES.filter((r) => r.id === mgrRoleFilter);
+    const mgrWeekDates = getMgrWeekDates();
+    const mgrWeekStart = mgrWeekDates.mon;
+    const mgrSched = getMgrSchedule();
 
     let html = `
       <thead>
         <tr>
           <th>Υπάλληλος</th>
-          ${DAYS.map((d) => `<th class="day-col" data-event-day="${d.id}" title="Πάτησε για Party / Privé">${d.short}</th>`).join('')}
+          ${DAYS.map((d) => `<th class="day-col" data-event-day="${d.id}" title="Πάτησε για Party / Privé">${d.short}<span class="day-date-sub">${formatShortDM(mgrWeekDates[d.id])}</span></th>`).join('')}
           <th class="total-col">Σύνολο</th>
         </tr>
       </thead>
@@ -1617,7 +1903,7 @@
     const dayEventsMap = {};
     let maxEventsInDay = 0;
     DAYS.forEach((d) => {
-      const list = getDayEvents(d.id);
+      const list = getDayEvents(d.id, mgrWeekStart);
       dayEventsMap[d.id] = list;
       if (list.length > maxEventsInDay) maxEventsInDay = list.length;
     });
@@ -1671,9 +1957,9 @@
         `;
 
         DAYS.forEach((day) => {
-          const av = getEffectiveAvailability(emp, day.id);
+          const av = getEffectiveAvailability(emp, day.id, mgrWeekDates);
           const avInfo = formatAvailability(av);
-          const shift = appData.schedule[emp.id]?.[day.id];
+          const shift = mgrSched[emp.id]?.[day.id];
 
           let cellCls = 'cell-btn';
           if (shift) {
@@ -1748,12 +2034,13 @@
     const totalSpan = closeMin - openMin;
     const step = 30;
     const slots = [];
+    const mgrSched = getMgrSchedule();
 
     for (let m = openMin; m < closeMin; m += step) {
       const slotEnd = Math.min(m + step, closeMin);
       let count = 0;
       insuredEmps.forEach((emp) => {
-        const shift = appData.schedule[emp.id]?.[dayId];
+        const shift = mgrSched[emp.id]?.[dayId];
         if (!shift) return;
         const sStart = toShopMin(shift.from);
         let sEnd = toShopMin(shift.to);
@@ -1847,12 +2134,13 @@
     const day = DAYS.find((d) => d.id === dayId);
     if (!emp || !day) return;
 
+    const mgrWeekDates = getMgrWeekDates();
     modalTarget = { empId, dayId };
-    const existing = appData.schedule[empId]?.[dayId];
-    const av = getEffectiveAvailability(emp, dayId);
+    const existing = getMgrSchedule()[empId]?.[dayId];
+    const av = getEffectiveAvailability(emp, dayId, mgrWeekDates);
     const avInfo = formatAvailability(av);
 
-    modalTitle.textContent = `${emp.name} — ${day.label}`;
+    modalTitle.textContent = `${emp.name} — ${day.label} (${formatShortDM(mgrWeekDates[dayId])})`;
     modalSubtitle.textContent = emp.role === 'ypodoxi'
       ? roleLabel(emp.role)
       : `${roleLabel(emp.role)} • ${emp.insured ? 'Ναυτολογημένος' : 'Μη ναυτολογημένος'}`;
@@ -1906,15 +2194,15 @@
     e.preventDefault();
     if (!modalTarget) return;
     const { empId, dayId } = modalTarget;
-    if (!appData.schedule[empId]) appData.schedule[empId] = {};
+    const mgrSched = getMgrSchedule();
+    if (!mgrSched[empId]) mgrSched[empId] = {};
     const { from, to } = modalTimeCtrl.get();
-    appData.schedule[empId][dayId] = {
+    mgrSched[empId][dayId] = {
       from,
       to,
       uncertain: shiftUncertainInput.checked
     };
     saveData(appData);
-    syncStateToCloud('schedule', { data: appData.schedule });
     closeShiftModal();
     renderManagerView();
     showToast('Η βάρδια αποθηκεύτηκε');
@@ -1923,14 +2211,14 @@
   modalRemoveBtn.addEventListener('click', () => {
     if (!modalTarget) return;
     const { empId, dayId } = modalTarget;
-    if (appData.schedule[empId]) {
-      delete appData.schedule[empId][dayId];
-      if (Object.keys(appData.schedule[empId]).length === 0) {
-        delete appData.schedule[empId];
+    const mgrSched = getMgrSchedule();
+    if (mgrSched[empId]) {
+      delete mgrSched[empId][dayId];
+      if (Object.keys(mgrSched[empId]).length === 0) {
+        delete mgrSched[empId];
       }
     }
     saveData(appData);
-    syncStateToCloud('schedule', { data: appData.schedule });
     closeShiftModal();
     renderManagerView();
     showToast('Η βάρδια αφαιρέθηκε');
@@ -1976,9 +2264,11 @@
 
       item.querySelector('.btn-danger-ghost').addEventListener('click', (e) => {
         e.stopPropagation();
-        const updated = getDayEvents(eventModalDayId).filter((x) => x.id !== evId);
-        if (updated.length > 0) appData.events[eventModalDayId] = updated;
-        else delete appData.events[eventModalDayId];
+        const wStart = getMgrWeekStart();
+        const wEv = getWeekEvents(wStart);
+        const updated = getDayEvents(eventModalDayId, wStart).filter((x) => x.id !== evId);
+        if (updated.length > 0) wEv[eventModalDayId] = updated;
+        else delete wEv[eventModalDayId];
         saveData(appData);
         if (eventEditingId === evId) {
           openEventModal(eventModalDayId, null);
@@ -1996,12 +2286,15 @@
   function openEventModal(dayId, editId = null) {
     const day = DAYS.find((d) => d.id === dayId);
     if (!day) return;
+    const mgrWeekDates = getMgrWeekDates();
+    const mgrWeekStart = mgrWeekDates.mon;
     eventModalDayId = dayId;
-    eventModalTitle.textContent = `Events — ${day.label}`;
+    eventModalTitle.textContent = `Events — ${day.label} (${formatShortDM(mgrWeekDates[dayId])})`;
 
-    const list = getDayEvents(dayId);
+    const list = getDayEvents(dayId, mgrWeekStart);
     list.forEach((ev, i) => { if (!ev.id) ev.id = `ev_${dayId}_${i}`; });
-    if (list.length > 0) appData.events[dayId] = list;
+    const wEv = getWeekEvents(mgrWeekStart);
+    if (list.length > 0) wEv[dayId] = list;
 
     const existing = editId ? list.find((e) => e.id === editId) : null;
     eventEditingId = existing ? existing.id : null;
@@ -2043,9 +2336,10 @@
   eventModalForm.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!eventModalDayId) return;
-    if (!appData.events) appData.events = {};
+    const wStart = getMgrWeekStart();
+    const wEv = getWeekEvents(wStart);
     const { from, to } = eventTimeCtrl.get();
-    const list = getDayEvents(eventModalDayId);
+    const list = getDayEvents(eventModalDayId, wStart);
 
     const entry = {
       id: eventEditingId || `ev_${Date.now()}`,
@@ -2060,11 +2354,8 @@
       ? list.map((x) => (x.id === eventEditingId ? entry : x))
       : [...list, entry];
 
-    appData.eventsWeekStart = getCurrentWeekDates().mon;
-    appData.events[eventModalDayId] = nextList.sort((a, b) => toShopMin(a.from) - toShopMin(b.from));
+    wEv[eventModalDayId] = nextList.sort((a, b) => toShopMin(a.from) - toShopMin(b.from));
     saveData(appData);
-    syncStateToCloud('events', { data: appData.events });
-    syncStateToCloud('settings', { ...appData.settings, eventsWeekStart: appData.eventsWeekStart });
     closeEventModal();
     renderManagerView();
     showToast('Το event αποθηκεύτηκε!');
@@ -2072,15 +2363,35 @@
 
   eventModalRemoveBtn.addEventListener('click', () => {
     if (!eventModalDayId || !eventEditingId) return;
-    const updated = getDayEvents(eventModalDayId).filter((x) => x.id !== eventEditingId);
-    if (updated.length > 0) appData.events[eventModalDayId] = updated;
-    else delete appData.events[eventModalDayId];
+    const wStart = getMgrWeekStart();
+    const wEv = getWeekEvents(wStart);
+    const updated = getDayEvents(eventModalDayId, wStart).filter((x) => x.id !== eventEditingId);
+    if (updated.length > 0) wEv[eventModalDayId] = updated;
+    else delete wEv[eventModalDayId];
     saveData(appData);
-    syncStateToCloud('events', { data: appData.events });
     closeEventModal();
     renderManagerView();
     showToast('Το event αφαιρέθηκε');
   });
+
+  if (publishScheduleBtn) {
+    publishScheduleBtn.addEventListener('click', () => {
+      const mgrWeekDates = getMgrWeekDates();
+      const weekStart = mgrWeekDates.mon;
+      const entry = {
+        weekStart,
+        publishedAt: new Date().toISOString(),
+        schedule: JSON.parse(JSON.stringify(getMgrSchedule())),
+        events: JSON.parse(JSON.stringify(getWeekEvents(weekStart)))
+      };
+      if (!appData.publishedSchedules) appData.publishedSchedules = {};
+      appData.publishedSchedules[weekStart] = entry;
+      saveData(appData);
+      syncPublishedWeekToCloud(weekStart, entry);
+      renderMgrWeekBar();
+      showToast(`Δημοσιεύτηκε το πρόγραμμα (${formatWeekSpanLabel(mgrWeekDates)})!`);
+    });
+  }
 
   // Long-term delete & add cloud sync hooks
   function wireCloudHelpers() {
@@ -2090,10 +2401,13 @@
     const filteredEmps = appData.employees.filter(
       (e) => mgrRoleFilter === 'all' || e.role === mgrRoleFilter
     );
+    const mgrWeekDates = getMgrWeekDates();
+    const mgrWeekStart = mgrWeekDates.mon;
+    const mgrSched = getMgrSchedule();
 
     const dayBlocks = DAYS.map((day) => {
       const dayUpper = toGreekUpper(day.label);
-      const evList = getDayEvents(day.id);
+      const evList = getDayEvents(day.id, mgrWeekStart);
       const evLabel = evList.length > 0
         ? evList.map((ev) => `${formatEventSummary(ev)} ${ev.from} - ${ev.to}`).join(' , ')
         : '';
@@ -2101,7 +2415,7 @@
       const byStartTime = new Map();
 
       filteredEmps.forEach((emp) => {
-        const shift = appData.schedule[emp.id]?.[day.id];
+        const shift = mgrSched[emp.id]?.[day.id];
         if (!shift) return;
         if (!byStartTime.has(shift.from)) byStartTime.set(shift.from, []);
         byStartTime.get(shift.from).push({ name: emp.name, shift });
@@ -2133,7 +2447,7 @@
       return lines.join('\n');
     });
 
-    return `Πρόγραμμα εβδομάδας 🏄🏽\n\n${dayBlocks.join('\n\n')}`;
+    return `Πρόγραμμα εβδομάδας (${formatWeekSpanLabel(mgrWeekDates)}) 🏄🏽\n\n${dayBlocks.join('\n\n')}`;
   }
 
   document.getElementById('copy-schedule-btn').addEventListener('click', async () => {
@@ -2164,6 +2478,10 @@
     const rolesToShow = mgrRoleFilter === 'all'
       ? ROLES
       : ROLES.filter((r) => r.id === mgrRoleFilter);
+    const mgrWeekDates = getMgrWeekDates();
+    const mgrWeekStart = mgrWeekDates.mon;
+    const mgrSched = getMgrSchedule();
+    const weekFullLabel = formatWeekSpanLabel(mgrWeekDates, false, true);
 
     const padX = 28;
     const padY = 26;
@@ -2172,15 +2490,15 @@
     const tableW = nameColW + DAYS.length * dayColW;
     const canvasW = tableW + padX * 2;
 
-    const titleH = 44;
-    const headerH = 42;
+    const titleH = 48;
+    const headerH = 50;
     const groupH = 34;
     const rowH = 48;
 
     const dayEventsMap = {};
     let maxEventsInDay = 0;
     DAYS.forEach((d) => {
-      const list = getDayEvents(d.id);
+      const list = getDayEvents(d.id, mgrWeekStart);
       dayEventsMap[d.id] = list;
       if (list.length > maxEventsInDay) maxEventsInDay = list.length;
     });
@@ -2204,12 +2522,17 @@
     ctx.fillStyle = '#0d0907';
     ctx.fillRect(0, 0, canvasW, canvasH);
 
-    // Title only (clean, no shop hours subtitle)
+    // Header Title + Week Dates
     ctx.fillStyle = '#f29c1f';
     ctx.font = '700 21px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillText('ΕΒΔΟΜΑΔΙΑΙΟ ΠΡΟΓΡΑΜΜΑ', padX, padY + 18);
+
+    ctx.fillStyle = '#faf6e8';
+    ctx.font = '700 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`KLIO SCHEDULE • ${weekFullLabel}`, padX + tableW, padY + 18);
 
     let y = padY + titleH;
 
@@ -2228,7 +2551,12 @@
     ctx.textAlign = 'center';
     DAYS.forEach((d, idx) => {
       const cx = padX + nameColW + idx * dayColW + dayColW / 2;
-      ctx.fillText(d.label, cx, y + headerH / 2);
+      ctx.fillStyle = '#faf6e8';
+      ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(d.label, cx, y + 18);
+      ctx.fillStyle = '#aa9888';
+      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(formatShortDM(mgrWeekDates[d.id]), cx, y + 35);
     });
     y += headerH;
 
@@ -2306,7 +2634,7 @@
         // Day cells
         DAYS.forEach((day, dIdx) => {
           const cellX = padX + nameColW + dIdx * dayColW;
-          const shift = appData.schedule[emp.id]?.[day.id];
+          const shift = mgrSched[emp.id]?.[day.id];
 
           ctx.strokeStyle = 'rgba(255,255,255,0.04)';
           ctx.beginPath();
@@ -2369,8 +2697,11 @@
       { from: openTime, to: closeTime }
     ];
 
+    const mgrWeekDates = getMgrWeekDates();
+    const mgrWeekStart = mgrWeekDates.mon;
+
     appData.employees.forEach((emp) => {
-      const availDays = DAYS.filter((d) => computeAvailableWindows(getEffectiveAvailability(emp, d.id)).length > 0);
+      const availDays = DAYS.filter((d) => computeAvailableWindows(getEffectiveAvailability(emp, d.id, mgrWeekDates)).length > 0);
       // Shuffle available days
       for (let i = availDays.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -2382,7 +2713,7 @@
 
       for (let i = 0; i < targetCount; i++) {
         const day = availDays[i];
-        const windows = computeAvailableWindows(getEffectiveAvailability(emp, day.id));
+        const windows = computeAvailableWindows(getEffectiveAvailability(emp, day.id, mgrWeekDates));
         const win = windows[Math.floor(Math.random() * windows.length)];
         if (win.allDay) {
           const pick = allDayShifts[Math.floor(Math.random() * allDayShifts.length)];
@@ -2393,11 +2724,11 @@
       }
     });
 
-    appData.schedule = newSchedule;
+    if (!appData.schedules) appData.schedules = {};
+    appData.schedules[mgrWeekStart] = newSchedule;
     saveData(appData);
-    syncStateToCloud('schedule', { data: appData.schedule });
     renderManagerView();
-    showToast('Το πρόγραμμα γέμισε τυχαία!');
+    showToast(`Το πρόγραμμα (${formatWeekSpanLabel(mgrWeekDates)}) γέμισε τυχαία!`);
   });
 
   document.getElementById('random-avail-btn').addEventListener('click', () => {
@@ -2460,13 +2791,14 @@
   });
 
   document.getElementById('reset-demo-btn').addEventListener('click', () => {
-    appData.schedule = {};
-    appData.events = {};
+    const wStart = getMgrWeekStart();
+    if (!appData.schedules) appData.schedules = {};
+    if (!appData.eventsByWeek) appData.eventsByWeek = {};
+    appData.schedules[wStart] = {};
+    appData.eventsByWeek[wStart] = {};
     saveData(appData);
-    syncStateToCloud('schedule', { data: appData.schedule });
-    syncStateToCloud('events', { data: appData.events });
     renderManagerView();
-    showToast('Το πρόγραμμα και τα events διαγράφηκαν');
+    showToast(`Το πρόγραμμα (${formatWeekSpanLabel(getMgrWeekDates())}) καθαρίστηκε`);
   });
 
   // Firebase Firestore Real-Time Sync Layer
@@ -2516,6 +2848,13 @@
     db.collection('appState').doc(docName).set(payload).catch(() => {});
   }
 
+  function syncPublishedWeekToCloud(weekStart, entry) {
+    if (!db || !firebaseReady) return;
+    db.collection('appState').doc('publishedSchedules').set({
+      weeks: { [weekStart]: entry }
+    }, { merge: true }).catch(() => {});
+  }
+
   function refreshActiveUIFromCloud() {
     saveData(appData);
     renderLoginEmployeeOptions();
@@ -2530,6 +2869,7 @@
       const me = appData.employees.find((e) => e.id === currentUserId);
       if (me) {
         renderEmpLongTermSection(me.id);
+        updateEmpTabState(me);
       } else {
         logout();
       }
@@ -2560,8 +2900,9 @@
             ...appData.settings,
             eventsWeekStart: appData.eventsWeekStart
           });
-          batch.set(db.collection('appState').doc('schedule'), { data: appData.schedule });
-          batch.set(db.collection('appState').doc('events'), { data: appData.events });
+          batch.set(db.collection('appState').doc('publishedSchedules'), {
+            weeks: appData.publishedSchedules || {}
+          });
           return batch.commit();
         }
       }).catch(() => {});
@@ -2595,11 +2936,11 @@
         }
       }, () => {});
 
-      db.collection('appState').doc('events').onSnapshot((doc) => {
+      db.collection('appState').doc('publishedSchedules').onSnapshot((doc) => {
         if (!doc.exists) return;
         const d = doc.data();
-        if (d && d.data) {
-          appData.events = d.data;
+        if (d && d.weeks && typeof d.weeks === 'object') {
+          appData.publishedSchedules = d.weeks;
           refreshActiveUIFromCloud();
         }
       }, () => {});
