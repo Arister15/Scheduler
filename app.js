@@ -2917,6 +2917,37 @@
     }
   });
 
+  const clearAllBtn = document.getElementById('clear-all-btn');
+  if (clearAllBtn) {
+    clearAllBtn.addEventListener('click', () => {
+      if (!confirmModal) return;
+      confirmModalSubtitle.textContent = 'Πλήρης καθαρισμός';
+      confirmModalMessage.textContent = 'Θέλεις σίγουρα να καθαρίσεις ΟΛΕΣ τις διαθεσιμότητες, τις μακροχρόνιες απουσίες, τα events και τα προγράμματα (τωρινής & επόμενης εβδομάδας);';
+      pendingConfirmAction = () => {
+        const { openTime, closeTime } = getShopBounds();
+        appData.employees.forEach((emp) => {
+          const cleanWeek = {};
+          DAYS.forEach((d) => {
+            cleanWeek[d.id] = { mode: 'available_all', from: openTime, to: closeTime };
+          });
+          emp.availability = cleanWeek;
+        });
+        appData.longTermRequests = [];
+        appData.schedules = {};
+        appData.eventsByWeek = {};
+        appData.touchedWeeks = {};
+        appData.publishedSchedules = {};
+        saveData(appData);
+        syncAllEmployeesToCloud(appData.employees);
+        syncAllLongTermToCloud([]);
+        syncStateToCloud('publishedSchedules', { weeks: {} });
+        renderManagerView();
+        showToast('Όλες οι διαθεσιμότητες και τα προγράμματα καθαρίστηκαν!');
+      };
+      confirmModal.hidden = false;
+    });
+  }
+
   // Firebase Firestore Real-Time Sync Layer
   function syncEmployeeToCloud(emp) {
     if (!db || !firebaseReady) return;
