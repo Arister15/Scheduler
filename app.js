@@ -254,6 +254,7 @@
       schedules: { [curMon]: {} }, // { [weekStart]: { [empId]: { [dayId]: { from, to, uncertain } } } }
       eventsByWeek: { [curMon]: {} }, // { [weekStart]: { [dayId]: [...] } }
       publishedSchedules: {}, // { [weekStart]: { weekStart, publishedAt, schedule, events } }
+      touchedWeeks: {}, // { [weekStart]: true } when manager explicitly edited/filled/cleared
       eventsWeekStart: curMon,
       longTermRequests: [
         {
@@ -343,6 +344,9 @@
 
           if (!parsed.publishedSchedules || typeof parsed.publishedSchedules !== 'object') {
             parsed.publishedSchedules = {};
+          }
+          if (!parsed.touchedWeeks || typeof parsed.touchedWeeks !== 'object') {
+            parsed.touchedWeeks = {};
           }
           return parsed;
         }
@@ -568,8 +572,37 @@
     return getMgrWeekDates().mon;
   }
 
+  function getPreviousWeekSourceSchedule(weekStart) {
+    const curWeekStart = getWeekDatesForOffset(0).mon;
+    const nextWeekStart = getWeekDatesForOffset(1).mon;
+    if (weekStart === nextWeekStart) {
+      const curDraft = appData.schedules?.[curWeekStart];
+      if (curDraft && Object.keys(curDraft).length > 0) return curDraft;
+      const curPub = appData.publishedSchedules?.[curWeekStart]?.schedule;
+      if (curPub && Object.keys(curPub).length > 0) return curPub;
+    }
+    return {};
+  }
+
   function getWeekSchedule(weekStart) {
     if (!appData.schedules) appData.schedules = {};
+    if (!appData.touchedWeeks) appData.touchedWeeks = {};
+    const nextWeekStart = getWeekDatesForOffset(1).mon;
+    if (weekStart === nextWeekStart && !appData.touchedWeeks[nextWeekStart]) {
+      return JSON.parse(JSON.stringify(getPreviousWeekSourceSchedule(nextWeekStart)));
+    }
+    if (!appData.schedules[weekStart]) appData.schedules[weekStart] = {};
+    return appData.schedules[weekStart];
+  }
+
+  function getEditableWeekSchedule(weekStart) {
+    if (!appData.schedules) appData.schedules = {};
+    if (!appData.touchedWeeks) appData.touchedWeeks = {};
+    const nextWeekStart = getWeekDatesForOffset(1).mon;
+    if (weekStart === nextWeekStart && !appData.touchedWeeks[nextWeekStart]) {
+      appData.schedules[nextWeekStart] = JSON.parse(JSON.stringify(getPreviousWeekSourceSchedule(nextWeekStart)));
+      appData.touchedWeeks[nextWeekStart] = true;
+    }
     if (!appData.schedules[weekStart]) appData.schedules[weekStart] = {};
     return appData.schedules[weekStart];
   }
@@ -2240,7 +2273,7 @@
     e.preventDefault();
     if (!modalTarget) return;
     const { empId, dayId } = modalTarget;
-    const mgrSched = getMgrSchedule();
+    const mgrSched = getEditableWeekSchedule(getMgrWeekStart());
     if (!mgrSched[empId]) mgrSched[empId] = {};
     const { from, to } = modalTimeCtrl.get();
     mgrSched[empId][dayId] = {
@@ -2257,7 +2290,7 @@
   modalRemoveBtn.addEventListener('click', () => {
     if (!modalTarget) return;
     const { empId, dayId } = modalTarget;
-    const mgrSched = getMgrSchedule();
+    const mgrSched = getEditableWeekSchedule(getMgrWeekStart());
     if (mgrSched[empId]) {
       delete mgrSched[empId][dayId];
       if (Object.keys(mgrSched[empId]).length === 0) {
@@ -2427,7 +2460,7 @@
       const entry = {
         weekStart,
         publishedAt: new Date().toISOString(),
-        schedule: JSON.parse(JSON.stringify(getMgrSchedule())),
+        schedule: JSON.parse(JSON.stringify(getEditableWeekSchedule(weekStart))),
         events: JSON.parse(JSON.stringify(getWeekEvents(weekStart)))
       };
       if (!appData.publishedSchedules) appData.publishedSchedules = {};
@@ -2771,7 +2804,9 @@
     });
 
     if (!appData.schedules) appData.schedules = {};
+    if (!appData.touchedWeeks) appData.touchedWeeks = {};
     appData.schedules[mgrWeekStart] = newSchedule;
+    appData.touchedWeeks[mgrWeekStart] = true;
     saveData(appData);
     renderManagerView();
     showToast(`Το πρόγραμμα (${formatWeekSpanLabel(mgrWeekDates)}) γέμισε τυχαία!`);
@@ -2861,20 +2896,22 @@
   }
 
   document.getElementById('reset-demo-btn').addEventListener('click', () => {
-    const mgrWeekDates = getMgrWeekDates();
-    const wSpan = formatWeekSpanLabel(mgrWeekDates);
+    const nextWeekDates = getWeekDatesForOffset(1);
+    const nextSpan = formatWeekSpanLabel(nextWeekDates);
     if (confirmModal) {
-      confirmModalSubtitle.textContent = `Εβδομάδα ${wSpan}`;
-      confirmModalMessage.textContent = `Θέλεις σίγουρα να διαγράψεις όλες τις βάρδιες και τα events για την εβδομάδα ${wSpan};`;
+      confirmModalSubtitle.textContent = `Επόμενη εβδομάδα (${nextSpan})`;
+      confirmModalMessage.textContent = `Θέλεις σίγουρα να καθαρίσεις όλες τις βάρδιες και τα events για την επόμενη εβδομάδα (${nextSpan});`;
       pendingConfirmAction = () => {
-        const wStart = getMgrWeekStart();
+        const nextWeekStart = nextWeekDates.mon;
         if (!appData.schedules) appData.schedules = {};
         if (!appData.eventsByWeek) appData.eventsByWeek = {};
-        appData.schedules[wStart] = {};
-        appData.eventsByWeek[wStart] = {};
+        if (!appData.touchedWeeks) appData.touchedWeeks = {};
+        appData.schedules[nextWeekStart] = {};
+        appData.eventsByWeek[nextWeekStart] = {};
+        appData.touchedWeeks[nextWeekStart] = true;
         saveData(appData);
         renderManagerView();
-        showToast(`Το πρόγραμμα (${wSpan}) καθαρίστηκε`);
+        showToast(`Το πρόγραμμα της επόμενης εβδομάδας (${nextSpan}) καθαρίστηκε`);
       };
       confirmModal.hidden = false;
     }
