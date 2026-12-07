@@ -2061,11 +2061,11 @@
     ctx.scale(scale, scale);
 
     // Background
-    ctx.fillStyle = '#0a0a0c';
+    ctx.fillStyle = '#0d0907';
     ctx.fillRect(0, 0, canvasW, canvasH);
 
     // Title only (clean, no shop hours subtitle)
-    ctx.fillStyle = '#d4a373';
+    ctx.fillStyle = '#f29c1f';
     ctx.font = '700 21px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -2074,13 +2074,13 @@
     let y = padY + titleH;
 
     // Table Header
-    ctx.fillStyle = '#18181f';
+    ctx.fillStyle = '#231812';
     ctx.fillRect(padX, y, tableW, headerH);
-    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.strokeStyle = 'rgba(242, 156, 31, 0.18)';
     ctx.lineWidth = 1;
     ctx.strokeRect(padX, y, tableW, headerH);
 
-    ctx.fillStyle = '#e4e4e7';
+    ctx.fillStyle = '#faf6e8';
     ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText('Υπάλληλος', padX + 14, y + headerH / 2);
@@ -2138,27 +2138,27 @@
       const emps = appData.employees.filter((e) => e.role === role.id);
 
       // Group Row (uppercase without Greek accents)
-      ctx.fillStyle = '#1d1916';
+      ctx.fillStyle = '#251a13';
       ctx.fillRect(padX, y, tableW, groupH);
-      ctx.fillStyle = '#e5b889';
+      ctx.fillStyle = '#ffae38';
       ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText(toGreekUpper(role.label), padX + 14, y + groupH / 2);
       y += groupH;
 
       emps.forEach((emp, rIdx) => {
-        ctx.fillStyle = rIdx % 2 === 0 ? '#121217' : '#15151b';
+        ctx.fillStyle = rIdx % 2 === 0 ? '#140e0b' : '#18110d';
         ctx.fillRect(padX, y, tableW, rowH);
 
         // Row bottom border
-        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.strokeStyle = 'rgba(245, 239, 202, 0.06)';
         ctx.beginPath();
         ctx.moveTo(padX, y + rowH);
         ctx.lineTo(padX + tableW, y + rowH);
         ctx.stroke();
 
         // Name only (centered vertically, no insured status)
-        ctx.fillStyle = '#f4f4f6';
+        ctx.fillStyle = '#faf6e8';
         ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText(emp.name, padX + 14, y + rowH / 2);
@@ -2176,10 +2176,10 @@
 
           if (shift) {
             drawRoundedRect(ctx, cellX + 9, y + 8, dayColW - 18, rowH - 16, 8);
-            ctx.fillStyle = '#d4a373';
+            ctx.fillStyle = '#f29c1f';
             ctx.fill();
 
-            ctx.fillStyle = '#0a0a0c';
+            ctx.fillStyle = '#120b07';
             ctx.font = '700 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText(formatShiftLabel(shift, ' - '), cellX + dayColW / 2, y + rowH / 2);

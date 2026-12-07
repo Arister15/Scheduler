@@ -1,13 +1,13 @@
 {
-  "name": "Klio — Πρόγραμμα & Διαθεσιμότητα",
-  "short_name": "Klio",
+  "name": "Klio Schedule — Πρόγραμμα & Διαθεσιμότητα",
+  "short_name": "Klio Schedule",
   "description": "Εφαρμογή καταχώρησης διαθεσιμότητας υπαλλήλων και οργάνωσης εβδομαδιαίου προγράμματος",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0a0a0c",
-  "theme_color": "#0a0a0c",
+  "background_color": "#0d0907",
+  "theme_color": "#0d0907",
   "icons": [
     {
       "src": "./icon-192.png",
